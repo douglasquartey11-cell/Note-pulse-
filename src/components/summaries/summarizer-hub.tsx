@@ -22,6 +22,7 @@ import {
 import type { DocumentSummaryRecord } from "@/types/database";
 import type { SummaryDepth } from "@/lib/ai/schemas";
 import { formatSummaryAsMarkdown } from "@/lib/summaries/format";
+import { downloadSummaryAsPdf } from "@/lib/summaries/export-pdf";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 export interface SummarizerDocumentOption {
@@ -95,6 +96,7 @@ export function SummarizerHub({
   const [error, setError] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [exportingPdfId, setExportingPdfId] = useState<string | null>(null);
   const [revealedHints, setRevealedHints] = useState<Record<string, boolean>>(
     {}
   );
@@ -321,6 +323,22 @@ export function SummarizerHub({
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1500);
+  };
+
+  const handleDownloadPdf = async (summary: DocumentSummaryRecord) => {
+    setError(null);
+    setExportingPdfId(summary.id);
+    try {
+      await downloadSummaryAsPdf(summary);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not export summary as PDF."
+      );
+    } finally {
+      setExportingPdfId((cur) => (cur === summary.id ? null : cur));
+    }
   };
 
   const handleDownloadSvgDiagram = (title: string, svgMarkup: string) => {
@@ -724,6 +742,35 @@ export function SummarizerHub({
                 <div className="flex shrink-0 flex-wrap gap-2">
                   <button
                     type="button"
+                    onClick={() => void handleDownloadPdf(activeSummary)}
+                    disabled={exportingPdfId === activeSummary.id}
+                    className="btn-primary !h-10 cursor-pointer !px-3.5 !text-xs"
+                  >
+                    {exportingPdfId === activeSummary.id ? (
+                      <>
+                        <Loader2
+                          className="h-3.5 w-3.5 animate-spin"
+                          aria-hidden="true"
+                        />
+                        Building PDF…
+                      </>
+                    ) : (
+                      <>
+                        <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                        Download PDF
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadMarkdown(activeSummary)}
+                    className="btn-secondary !h-10 cursor-pointer !px-3 !text-xs"
+                  >
+                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                    Download .md
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => void handleCopyMarkdown(activeSummary)}
                     className="btn-secondary !h-10 cursor-pointer !px-3 !text-xs"
                   >
@@ -735,17 +782,9 @@ export function SummarizerHub({
                     ) : (
                       <>
                         <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                        Copy Markdown
+                        Copy
                       </>
                     )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDownloadMarkdown(activeSummary)}
-                    className="btn-primary !h-10 cursor-pointer !px-3 !text-xs"
-                  >
-                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                    Download .md
                   </button>
                 </div>
               </div>

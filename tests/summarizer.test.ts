@@ -6,7 +6,13 @@ import {
   stripXhtmlToPlainText,
 } from "@/lib/documents/epub";
 import { buildDocumentSummarySchema } from "@/lib/ai/schemas";
+import { PDFDocument } from "pdf-lib";
 import { formatSummaryAsMarkdown } from "@/lib/summaries/format";
+import {
+  buildSummaryPdfBytes,
+  buildSummaryPdfFileName,
+  toPdfSafeText,
+} from "@/lib/summaries/export-pdf";
 import { sanitizeSvgMarkup } from "@/lib/summaries/svg-sanitize";
 import { extractPptxSlides } from "@/lib/documents/pptx";
 import { getGeminiSummaryModel } from "@/lib/env";
@@ -252,5 +258,91 @@ describe("Gemini 4 Neon summary model & schema validation", () => {
     expect(extracted.images[0].mimeType).toBe("image/png");
     expect(extracted.images[0].dataUrl.startsWith("data:image/png;base64,")).toBe(true);
     expect(extracted.images[0].caption).toContain("Slide 1");
+  });
+
+  it("normalizes math/Greek symbols and exports a valid multi-section summary PDF", async () => {
+    expect(toPdfSafeText("P = √3 × V_L · I_L · cos(θ) ≥ 12 Ω → 415 V")).toBe(
+      "P = sqrt3 x V_L * I_L * cos(theta) >= 12 ohm -> 415 V"
+    );
+    expect(buildSummaryPdfFileName("Three-Phase Circuits & Power")).toBe(
+      "three-phase-circuits-power-summary.pdf"
+    );
+
+    const bytes = await buildSummaryPdfBytes({
+      id: "11111111-1111-4111-8111-111111111111",
+      user_id: "22222222-2222-4222-8222-222222222222",
+      course_id: null,
+      document_id: null,
+      source_name: "THREE-PHASE CIRCUITS.pptx",
+      source_kind: "pptx",
+      unit_label: "slide",
+      page_count: 20,
+      depth: "comprehensive",
+      title: "Three-Phase Balanced AC Circuits",
+      overview:
+        "Comprehensive guide covering Wye and Delta three-phase power relationships, impedance calculations, and phasor diagrams.",
+      key_takeaways: [
+        "Wye line voltage V_L = √3 × V_ph and I_L = I_ph (Slide 4).",
+        "Delta line current I_L = √3 × I_ph and V_L = V_ph (Slide 7).",
+      ],
+      sections: [
+        {
+          heading: "Balanced Wye & Delta Loads",
+          page_range: "Slides 1-10",
+          summary: "Derives line vs phase relationships and active/reactive power.",
+          key_points: [
+            "Phase voltages are separated by 120°.",
+            "Total active power P = √3 × V_L × I_L × cos(θ).",
+          ],
+        },
+      ],
+      key_terms: [
+        {
+          term: "Power Factor (cos θ)",
+          definition: "Ratio of active power P to apparent power S.",
+          source_page: 12,
+        },
+      ],
+      study_questions: [
+        {
+          question: "How does line current relate to phase current in a balanced delta load?",
+          hint: "Multiply phase current by √3 (Slide 7).",
+        },
+      ],
+      calculations: [
+        {
+          title: "Delta Line Current & Active Power",
+          formula: "I_L = √3 × (V_L / |Z_ph|),  P = √3 × V_L × I_L × cos(θ)",
+          variables: [
+            { symbol: "V_L", meaning: "Line-to-line voltage", unit: "V" },
+            { symbol: "Z_ph", meaning: "Phase impedance", unit: "Ω" },
+          ],
+          steps: [
+            "Compute |Z_ph| = √(12² + 16²) = 20 Ω.",
+            "Compute I_ph = 400 / 20 = 20 A and I_L = √3 × 20 ≈ 34.64 A.",
+          ],
+          result: "I_L = 34.64 A, P = 14.4 kW",
+          source_page: 15,
+        },
+      ],
+      diagrams: [
+        {
+          title: "120° Phasor Diagram",
+          caption: "Balanced ABC phase sequence separated by 120 degrees.",
+          svg_markup:
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200"><line x1="200" y1="100" x2="320" y2="100" stroke="#0a6de4" stroke-width="3"/></svg>',
+          source_page: 5,
+        },
+      ],
+      model_used: "gemini-4-hydrogen",
+      created_at: "2026-12-13T00:00:00Z",
+    });
+
+    // Verify valid PDF binary header & parseability with pdf-lib
+    const header = new TextDecoder().decode(bytes.slice(0, 5));
+    expect(header).toBe("%PDF-");
+    const parsedPdf = await PDFDocument.load(bytes);
+    expect(parsedPdf.getPageCount()).toBeGreaterThanOrEqual(1);
+    expect(parsedPdf.getTitle()).toBe("Three-Phase Balanced AC Circuits");
   });
 });
