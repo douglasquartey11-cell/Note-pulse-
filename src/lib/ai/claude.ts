@@ -257,12 +257,7 @@ async function callConfiguredModel({
     const allCandidates = Array.from(
       new Set(
         geminiModelOverride
-          ? [
-              primaryModel,
-              "gemini-4-carbon",
-              getGeminiModel(),
-              "gemini-3.5-flash-lite",
-            ]
+          ? [primaryModel, getGeminiModel(), "gemini-3.5-flash-lite"]
           : [primaryModel, "gemini-3.5-flash-lite"]
       )
     );
@@ -285,8 +280,8 @@ async function callConfiguredModel({
         generationConfig.thinking_level = thinkingLevel;
       }
 
-      // Disable SDK's slow 34s internal 429 retry loop and bound each model attempt
-      // so fallback completes well inside Vercel's 60s function timeout.
+      // Disable SDK's slow 35s internal 429 retry loop, while giving full-document generation
+      // a generous 48s per-call timeout so large books/decks never abort prematurely.
       return ai.interactions.create(
         {
           model: targetModel,
@@ -302,7 +297,7 @@ async function callConfiguredModel({
         },
         {
           maxRetries: 0,
-          timeout: 24_000,
+          timeout: 48_000,
         }
       );
     };
@@ -311,8 +306,7 @@ async function callConfiguredModel({
 
     for (let mIdx = 0; mIdx < candidateModels.length; mIdx++) {
       const targetModel = candidateModels[mIdx];
-      const maxAttemptsForModel =
-        targetModel === "gemini-3.5-flash-lite" ? 2 : 1;
+      const maxAttemptsForModel = 2;
 
       for (let attempt = 1; attempt <= maxAttemptsForModel; attempt++) {
         try {
@@ -598,7 +592,7 @@ export async function generateDocumentSummaryFromPages({
         maxOutputTokens: 16384,
         geminiModelOverride:
           provider === "gemini" ? getGeminiSummaryModel() : undefined,
-        thinkingLevel: depth === "executive" ? "low" : "medium",
+        thinkingLevel: depth === "deep_dive" ? "medium" : "low",
       });
       lastModelUsed = modelUsed;
       return text;
