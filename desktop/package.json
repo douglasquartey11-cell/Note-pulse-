@@ -1,7 +1,7 @@
 {
   "name": "notepulse-desktop",
   "productName": "NotePulse",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "NotePulse Desktop — Turn lecture notes & books into flashcards, quizzes, summaries & weekly revision plans.",
   "author": "Douglas Quartey",
   "private": true,
