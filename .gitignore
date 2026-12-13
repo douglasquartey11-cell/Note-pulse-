@@ -32,3 +32,7 @@ next-env.d.ts
 
 # vercel
 .vercel
+
+# desktop builds
+desktop/node_modules/
+desktop/dist/

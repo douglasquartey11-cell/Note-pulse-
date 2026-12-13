@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { AmbientBackdrop } from "@/components/ui/ambient-backdrop";
+import { OpeningIntro } from "@/components/ui/opening-intro";
 
 export const metadata: Metadata = {
   title: {
@@ -51,6 +52,7 @@ export default function RootLayout({
         suppressHydrationWarning
         className="min-h-screen text-[#070141] antialiased"
       >
+        <OpeningIntro />
         <AmbientBackdrop />
         <a
           href="#main-content"

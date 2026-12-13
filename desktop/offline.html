@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NotePulse — Offline</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+        color: #f1f5ff;
+        background-color: #050026;
+        background-image:
+          radial-gradient(50rem 36rem at 15% 15%, rgba(10, 109, 228, 0.28), transparent 70%),
+          radial-gradient(46rem 34rem at 85% 85%, rgba(51, 0, 103, 0.55), transparent 70%);
+      }
+      .card {
+        width: 100%;
+        max-width: 440px;
+        padding: 36px 32px;
+        border-radius: 20px;
+        text-align: center;
+        background: linear-gradient(145deg, rgba(14, 7, 74, 0.9), rgba(8, 2, 46, 0.88));
+        border: 1px solid rgba(124, 192, 255, 0.25);
+        box-shadow:
+          8px 8px 0 rgba(10, 109, 228, 0.85),
+          0 24px 60px -16px rgba(2, 0, 20, 0.72);
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 56px;
+        height: 56px;
+        border-radius: 14px;
+        background: linear-gradient(135deg, #0a6de4, #1259cd, #330067);
+        margin-bottom: 18px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 24px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+      p {
+        margin: 12px 0 24px;
+        font-size: 15px;
+        line-height: 1.6;
+        color: #b6c4ea;
+      }
+      button {
+        height: 44px;
+        padding: 0 24px;
+        border: 1px solid rgba(255, 255, 255, 0.35);
+        border-radius: 10px;
+        background: linear-gradient(95deg, #330067 0%, #1259cd 55%, #0a6de4 100%);
+        color: #ffffff;
+        font-size: 15px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:hover {
+        filter: brightness(1.08);
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="badge" aria-hidden="true">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
+          <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
+        </svg>
+      </div>
+      <h1>Unable to reach NotePulse</h1>
+      <p>
+        Check your internet connection and try again. Your flashcards, quizzes,
+        and revision schedule will load automatically once you&rsquo;re back online.
+      </p>
+      <button id="retry-btn" type="button">Retry connection</button>
+    </main>
+    <script>
+      document.getElementById("retry-btn").addEventListener("click", () => {
+        if (window.notepulseDesktop && window.notepulseDesktop.retryConnection) {
+          window.notepulseDesktop.retryConnection();
+        } else {
+          window.location.reload();
+        }
+      });
+    </script>
+  </body>
+</html>
