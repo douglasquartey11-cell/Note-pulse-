@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/env";
 import {
   sanitizeRedirectPath,
@@ -103,8 +104,46 @@ export async function signUpAction(
   }
 
   const appUrl = getAppUrl();
-
   const supabase = await createClient();
+
+  // Direct instant sign-up into /dashboard using server-only admin confirmation
+  // (also avoids Supabase's strict built-in SMTP confirmation rate limit).
+  if (process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
+    const admin = createAdminClient();
+    const { error: createError } = await admin.auth.admin.createUser({
+      email: parsed.data.email,
+      password: parsed.data.password,
+      email_confirm: true,
+      user_metadata: {
+        full_name: parsed.data.fullName,
+      },
+    });
+
+    if (createError) {
+      const msg = createError.message || "Could not create your account.";
+      if (/already\s+(been\s+)?registered|already\s+exists|duplicate/i.test(msg)) {
+        return {
+          error:
+            "An account with this email already exists. Please log in instead.",
+        };
+      }
+      return { error: msg };
+    }
+
+    const { error: signInError } = await supabase.auth.signInWithPassword({
+      email: parsed.data.email,
+      password: parsed.data.password,
+    });
+
+    if (signInError) {
+      return { error: signInError.message };
+    }
+
+    revalidatePath("/", "layout");
+    redirect("/dashboard");
+  }
+
+  // Fallback when SUPABASE_SERVICE_ROLE_KEY is unavailable
   const { data, error } = await supabase.auth.signUp({
     email: parsed.data.email,
     password: parsed.data.password,
@@ -120,7 +159,6 @@ export async function signUpAction(
     return { error: error.message };
   }
 
-  // If email confirmation is disabled in Supabase, a session is returned immediately
   if (data.session) {
     revalidatePath("/", "layout");
     redirect("/dashboard");
