@@ -13,10 +13,17 @@ import type { DocumentSummaryRecord } from "@/types/database";
 
 export const maxDuration = 60;
 
-const jsonBodySchema = z.object({
-  documentId: z.string().uuid("Invalid document ID."),
-  depth: z.enum(SUMMARY_DEPTH_VALUES).optional().default("comprehensive"),
-});
+const jsonBodySchema = z.union([
+  z.object({
+    documentId: z.string().uuid("Invalid document ID."),
+    depth: z.enum(SUMMARY_DEPTH_VALUES).optional().default("comprehensive"),
+  }),
+  z.object({
+    storagePath: z.string().min(1, "Missing uploaded file path.").max(512),
+    fileName: z.string().trim().min(1, "Missing file name.").max(255),
+    depth: z.enum(SUMMARY_DEPTH_VALUES).optional().default("comprehensive"),
+  }),
+]);
 
 export async function GET() {
   const supabase = await createClient();
@@ -65,6 +72,7 @@ export async function POST(request: Request) {
   let depth: SummaryDepth = "comprehensive";
   let courseId: string | null = null;
   let documentId: string | null = null;
+  let tempStoragePath: string | null = null;
 
   try {
     if (contentType.includes("multipart/form-data")) {
@@ -109,45 +117,83 @@ export async function POST(request: Request) {
 
       depth = parsed.data.depth;
 
-      const { data: doc, error: docError } = await supabase
-        .from("documents")
-        .select("id, course_id, file_name, storage_path, status")
-        .eq("id", parsed.data.documentId)
-        .eq("user_id", user.id)
-        .maybeSingle();
+      if ("storagePath" in parsed.data) {
+        const requestedPath = parsed.data.storagePath;
+        const expectedPrefix = `${user.id}/summaries/`;
+        if (
+          !requestedPath.startsWith(expectedPrefix) ||
+          requestedPath.includes("..")
+        ) {
+          return NextResponse.json(
+            { error: "Invalid uploaded file reference." },
+            { status: 403 }
+          );
+        }
 
-      if (docError || !doc) {
-        return NextResponse.json(
-          { error: "Lecture file not found." },
-          { status: 404 }
-        );
+        tempStoragePath = requestedPath;
+        const admin = createAdminClient();
+        const { data: blob, error: downloadError } = await admin.storage
+          .from("lecture-pdfs")
+          .download(requestedPath);
+
+        if (downloadError || !blob) {
+          return NextResponse.json(
+            { error: "Could not read your uploaded file from storage. Please try uploading again." },
+            { status: 500 }
+          );
+        }
+
+        sourceName = parsed.data.fileName;
+        bytes = new Uint8Array(await blob.arrayBuffer());
+      } else {
+        const { data: doc, error: docError } = await supabase
+          .from("documents")
+          .select("id, course_id, file_name, storage_path, status")
+          .eq("id", parsed.data.documentId)
+          .eq("user_id", user.id)
+          .maybeSingle();
+
+        if (docError || !doc) {
+          return NextResponse.json(
+            { error: "Lecture file not found." },
+            { status: 404 }
+          );
+        }
+
+        if (doc.status === "uploading") {
+          return NextResponse.json(
+            { error: "Wait until this file finishes uploading before summarizing." },
+            { status: 400 }
+          );
+        }
+
+        const admin = createAdminClient();
+        const { data: blob, error: downloadError } = await admin.storage
+          .from("lecture-pdfs")
+          .download(doc.storage_path);
+
+        if (downloadError || !blob) {
+          return NextResponse.json(
+            { error: "Could not download lecture file from storage." },
+            { status: 500 }
+          );
+        }
+
+        sourceName = doc.file_name;
+        courseId = doc.course_id;
+        documentId = doc.id;
+        bytes = new Uint8Array(await blob.arrayBuffer());
       }
-
-      if (doc.status === "uploading") {
-        return NextResponse.json(
-          { error: "Wait until this file finishes uploading before summarizing." },
-          { status: 400 }
-        );
-      }
-
-      const admin = createAdminClient();
-      const { data: blob, error: downloadError } = await admin.storage
-        .from("lecture-pdfs")
-        .download(doc.storage_path);
-
-      if (downloadError || !blob) {
-        return NextResponse.json(
-          { error: "Could not download lecture file from storage." },
-          { status: 500 }
-        );
-      }
-
-      sourceName = doc.file_name;
-      courseId = doc.course_id;
-      documentId = doc.id;
-      bytes = new Uint8Array(await blob.arrayBuffer());
     }
   } catch (err) {
+    if (tempStoragePath) {
+      try {
+        const admin = createAdminClient();
+        await admin.storage.from("lecture-pdfs").remove([tempStoragePath]);
+      } catch {
+        // Best-effort cleanup
+      }
+    }
     return NextResponse.json(
       {
         error:
@@ -173,6 +219,16 @@ export async function POST(request: Request) {
       },
       { status: 400 }
     );
+  } finally {
+    // Always remove temporary direct-uploaded summarizer file after bytes are extracted
+    if (tempStoragePath) {
+      try {
+        const admin = createAdminClient();
+        await admin.storage.from("lecture-pdfs").remove([tempStoragePath]);
+      } catch {
+        // Best-effort cleanup
+      }
+    }
   }
 
   // 2. Enforce atomic daily AI generation quota

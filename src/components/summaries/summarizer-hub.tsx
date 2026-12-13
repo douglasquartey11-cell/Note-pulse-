@@ -91,6 +91,7 @@ export function SummarizerHub({
   );
   const [quota, setQuota] = useState(initialQuota);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [progressStage, setProgressStage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -144,6 +145,16 @@ export function SummarizerHub({
     setSelectedFile(file);
   };
 
+  async function parseJsonSafely<T>(res: Response): Promise<T | null> {
+    const raw = await res.text();
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as T;
+    } catch {
+      return null;
+    }
+  }
+
   const handleSummarize = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -165,14 +176,61 @@ export function SummarizerHub({
     try {
       let res: Response;
       if (sourceMode === "upload" && selectedFile) {
-        const formData = new FormData();
-        formData.append("file", selectedFile);
-        formData.append("depth", depth);
+        // Upload directly to Supabase Storage first so files > 4.5 MB bypass Vercel's serverless body limit
+        setProgressStage("Uploading file securely…");
+        const initRes = await fetch("/api/summaries/upload-url", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            fileName: selectedFile.name,
+            fileSizeBytes: selectedFile.size,
+          }),
+        });
+
+        const initJson = await parseJsonSafely<{
+          storagePath?: string;
+          signedUrl?: string;
+          contentType?: string;
+          error?: string;
+        }>(initRes);
+
+        if (!initRes.ok || !initJson?.signedUrl || !initJson?.storagePath) {
+          throw new Error(
+            initJson?.error ||
+              "Could not initialize secure file upload. Please try again."
+          );
+        }
+
+        const uploadRes = await fetch(initJson.signedUrl, {
+          method: "PUT",
+          headers: {
+            "Content-Type":
+              initJson.contentType || "application/octet-stream",
+            "x-upsert": "true",
+          },
+          body: selectedFile,
+        });
+
+        if (!uploadRes.ok) {
+          throw new Error(
+            uploadRes.status === 413
+              ? "This file is too large for your storage bucket limit. Try a file under 20 MB."
+              : "Could not upload the file to storage. Check your connection and try again."
+          );
+        }
+
+        setProgressStage("Analyzing & summarizing with AI…");
         res = await fetch("/api/summaries", {
           method: "POST",
-          body: formData,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            storagePath: initJson.storagePath,
+            fileName: selectedFile.name,
+            depth,
+          }),
         });
       } else {
+        setProgressStage("Analyzing & summarizing with AI…");
         res = await fetch("/api/summaries", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -183,18 +241,32 @@ export function SummarizerHub({
         });
       }
 
-      const json = (await res.json()) as {
+      const json = await parseJsonSafely<{
         summary?: DocumentSummaryRecord;
         persisted?: boolean;
         truncatedForContext?: boolean;
         quota?: { used: number; remaining: number; limit: number };
         error?: string;
-      };
+      }>(res);
 
-      if (json.quota) setQuota(json.quota);
+      if (json?.quota) setQuota(json.quota);
 
-      if (!res.ok || !json.summary) {
-        throw new Error(json.error || "Could not summarize this document.");
+      if (!res.ok || !json?.summary) {
+        if (res.status === 413) {
+          throw new Error(
+            "This file exceeded the upload payload limit. Please try again or upload a smaller file."
+          );
+        }
+        if (res.status === 504 || res.status === 502) {
+          throw new Error(
+            json?.error ||
+              "The AI took longer than the server timeout on this document. Try selecting 'Executive Brief' depth or a smaller file."
+          );
+        }
+        throw new Error(
+          json?.error ||
+            `Could not summarize this document (status ${res.status}). Please try again.`
+        );
       }
 
       const nextList = [json.summary, ...summaries];
@@ -218,6 +290,7 @@ export function SummarizerHub({
       );
     } finally {
       setIsGenerating(false);
+      setProgressStage(null);
     }
   };
 
@@ -512,7 +585,7 @@ export function SummarizerHub({
                     className="h-4 w-4 animate-spin"
                     aria-hidden="true"
                   />
-                  Synthesizing with {activeModelLabel}...
+                  {progressStage || `Synthesizing with ${activeModelLabel}...`}
                 </>
               ) : (
                 <>
