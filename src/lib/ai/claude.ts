@@ -206,18 +206,23 @@ function getGeminiClient(): GoogleGenAI {
   return new GoogleGenAI({ apiKey });
 }
 
+// In-memory cache of models unavailable on the current API tier (e.g. Free Tier limit: 0 or 404)
+// so warm serverless instances skip straight to the strongest working model in 0ms.
+const unavailableGeminiModels = new Set<string>();
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function isTransientOverloadError(errMsg: string): boolean {
-  return /(503|500|502|504|high demand|overloaded|unavailable|temporarily|rate limit|429)/i.test(
+function isHardModelUnavailableError(errMsg: string): boolean {
+  return /(limit:\s*0|free tier|no longer available|403|404|not found|permission|billing|unsupported|invalid argument|thinking_level)/i.test(
     errMsg
   );
 }
 
-function isModelUnavailableError(errMsg: string): boolean {
-  return /(403|404|not found|permission|quota|tier|billing|unsupported|invalid argument|thinking_level)/i.test(
+function isTransientOverloadError(errMsg: string): boolean {
+  if (isHardModelUnavailableError(errMsg)) return false;
+  return /(503|500|502|504|high demand|overloaded|unavailable|temporarily|rate limit|429|timeout|aborted)/i.test(
     errMsg
   );
 }
@@ -249,18 +254,23 @@ async function callConfiguredModel({
       : userPrompt;
 
     // Ordered fallback chain: frontier Gemini 4 models first, then high-capacity Gemini 3.5 Flash-Lite
-    const candidateModels = Array.from(
+    const allCandidates = Array.from(
       new Set(
         geminiModelOverride
           ? [
               primaryModel,
-              "gemini-4-argon",
+              "gemini-4-carbon",
               getGeminiModel(),
               "gemini-3.5-flash-lite",
             ]
-          : [primaryModel, "gemini-4-argon", "gemini-3.5-flash-lite"]
+          : [primaryModel, "gemini-3.5-flash-lite"]
       )
     );
+    const activeCandidates = allCandidates.filter(
+      (m) => !unavailableGeminiModels.has(m)
+    );
+    const candidateModels =
+      activeCandidates.length > 0 ? activeCandidates : allCandidates;
 
     const invokeGemini = async (targetModel: string) => {
       const generationConfig: {
@@ -270,30 +280,39 @@ async function callConfiguredModel({
         max_output_tokens: Math.max(maxOutputTokens, 16384),
       };
 
-      // Pass thinking_level for Gemini 4 models; flash-lite handles generation without high thinking
+      // Pass thinking_level for Gemini 4 models; flash-lite handles generation without thinking_level
       if (targetModel.startsWith("gemini-4-")) {
         generationConfig.thinking_level = thinkingLevel;
       }
 
-      return ai.interactions.create({
-        model: targetModel,
-        system_instruction: systemPrompt,
-        input: combinedInput,
-        response_format: {
-          type: "text",
-          mime_type: "application/json",
-          schema: responseSchema,
+      // Disable SDK's slow 34s internal 429 retry loop and bound each model attempt
+      // so fallback completes well inside Vercel's 60s function timeout.
+      return ai.interactions.create(
+        {
+          model: targetModel,
+          system_instruction: systemPrompt,
+          input: combinedInput,
+          response_format: {
+            type: "text",
+            mime_type: "application/json",
+            schema: responseSchema,
+          },
+          generation_config: generationConfig,
+          store: false,
         },
-        generation_config: generationConfig,
-        store: false,
-      });
+        {
+          maxRetries: 0,
+          timeout: 24_000,
+        }
+      );
     };
 
     let lastError: unknown = new Error("Gemini request failed.");
 
     for (let mIdx = 0; mIdx < candidateModels.length; mIdx++) {
       const targetModel = candidateModels[mIdx];
-      const maxAttemptsForModel = mIdx === 0 ? 2 : 2;
+      const maxAttemptsForModel =
+        targetModel === "gemini-3.5-flash-lite" ? 2 : 1;
 
       for (let attempt = 1; attempt <= maxAttemptsForModel; attempt++) {
         try {
@@ -306,21 +325,24 @@ async function callConfiguredModel({
           lastError = err;
           const errMsg = err instanceof Error ? err.message : String(err);
 
-          // Access / tier / model-not-found error -> immediately move to next model in chain
-          if (isModelUnavailableError(errMsg) && !isTransientOverloadError(errMsg)) {
+          // Free Tier limit: 0 / deprecated 404 / access error -> cache & immediately move to next model
+          if (isHardModelUnavailableError(errMsg)) {
+            if (/(limit:\s*0|no longer available|404)/i.test(errMsg)) {
+              unavailableGeminiModels.add(targetModel);
+            }
             break;
           }
 
-          // Transient 503 / high-demand spike -> brief backoff, then retry or fail over to next model
+          // Transient 503 / high-demand spike / per-model timeout -> brief backoff or immediate failover
           if (isTransientOverloadError(errMsg)) {
             if (attempt < maxAttemptsForModel) {
-              await sleep(1200 * attempt);
+              await sleep(700 * attempt);
               continue;
             }
-            break; // try next model in fallback chain
+            break; // move immediately to next model in fallback chain
           }
 
-          // Non-retryable error (e.g. invalid API key 400/401)
+          // Non-retryable error (e.g. invalid API key 401)
           throw err;
         }
       }
@@ -576,7 +598,7 @@ export async function generateDocumentSummaryFromPages({
         maxOutputTokens: 16384,
         geminiModelOverride:
           provider === "gemini" ? getGeminiSummaryModel() : undefined,
-        thinkingLevel: "high",
+        thinkingLevel: depth === "executive" ? "low" : "medium",
       });
       lastModelUsed = modelUsed;
       return text;
