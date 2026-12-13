@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>NotePulse — Offline</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        font-family: "Inter", system-ui, -apple-system, sans-serif;
+        color: #f1f5ff;
+        background-color: #050026;
+        background-image:
+          radial-gradient(50rem 36rem at 15% 15%, rgba(10, 109, 228, 0.28), transparent 70%),
+          radial-gradient(46rem 34rem at 85% 85%, rgba(51, 0, 103, 0.55), transparent 70%);
+      }
+      .card {
+        width: 100%;
+        max-width: 400px;
+        padding: 36px 28px;
+        border-radius: 20px;
+        text-align: center;
+        background: linear-gradient(145deg, rgba(14, 7, 74, 0.9), rgba(8, 2, 46, 0.88));
+        border: 1px solid rgba(124, 192, 255, 0.25);
+        box-shadow: 8px 8px 0 rgba(10, 109, 228, 0.85), 0 24px 60px -16px rgba(2, 0, 20, 0.72);
+      }
+      .badge {
+        display: inline-block;
+        width: 64px;
+        height: 64px;
+        border-radius: 16px;
+        margin-bottom: 18px;
+        overflow: hidden;
+      }
+      .badge img {
+        width: 64px;
+        height: 64px;
+        display: block;
+      }
+      h1 {
+        margin: 0;
+        font-size: 22px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+      p {
+        margin: 12px 0 24px;
+        font-size: 15px;
+        line-height: 1.6;
+        color: #b6c4ea;
+      }
+      button {
+        height: 44px;
+        padding: 0 24px;
+        border: 1px solid rgba(255, 255, 255, 0.35);
+        border-radius: 10px;
+        background: linear-gradient(95deg, #330067 0%, #1259cd 55%, #0a6de4 100%);
+        color: #ffffff;
+        font-size: 15px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="badge" aria-hidden="true">
+        <img src="/icon-192.png" alt="" />
+      </div>
+      <h1>You&rsquo;re offline</h1>
+      <p>
+        Reconnect to the internet to sync your flashcards, quizzes, summaries,
+        and revision schedule.
+      </p>
+      <button type="button" onclick="window.location.reload()">Try again</button>
+    </main>
+  </body>
+</html>

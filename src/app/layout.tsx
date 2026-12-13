@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { AmbientBackdrop } from "@/components/ui/ambient-backdrop";
 import { OpeningIntro } from "@/components/ui/opening-intro";
+import { PwaRegister } from "@/components/ui/pwa-register";
 
 export const metadata: Metadata = {
   title: {
@@ -10,11 +11,21 @@ export const metadata: Metadata = {
   },
   description:
     "Turn your lecture-note PDFs into source-cited flashcards, multiple-choice quizzes, spaced-repetition study sessions, and weekly revision schedules.",
+  applicationName: "NotePulse",
+  appleWebApp: {
+    capable: true,
+    title: "NotePulse",
+    statusBarStyle: "black-translucent",
+  },
+  formatDetection: {
+    telephone: false,
+  },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#1259cd" },
     { media: "(prefers-color-scheme: dark)", color: "#050026" },
@@ -53,6 +64,7 @@ export default function RootLayout({
         className="min-h-screen text-[#070141] antialiased"
       >
         <OpeningIntro />
+        <PwaRegister />
         <AmbientBackdrop />
         <a
           href="#main-content"

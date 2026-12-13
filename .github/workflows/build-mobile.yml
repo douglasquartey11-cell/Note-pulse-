@@ -1,0 +1,97 @@
+name: Build Mobile Apps (Android APK & iOS)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/build-mobile.yml"
+
+jobs:
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install Capacitor dependencies & sync Android
+        working-directory: mobile
+        run: |
+          npm install
+          npx cap sync android
+
+      - name: Build installable Android APK
+        working-directory: mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Stage NotePulse-Android.apk
+        run: |
+          mkdir -p mobile/dist
+          cp mobile/android/app/build/outputs/apk/debug/app-debug.apk mobile/dist/NotePulse-Android.apk
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NotePulse-Android-APK
+          path: mobile/dist/NotePulse-Android.apk
+          retention-days: 30
+
+  build-ios:
+    name: Build iOS App (Unsigned IPA)
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Capacitor dependencies & sync iOS (CocoaPods)
+        working-directory: mobile
+        run: |
+          npm install
+          npx cap sync ios
+
+      - name: Build unsigned iOS Release bundle
+        working-directory: mobile/ios/App
+        run: |
+          xcodebuild \
+            -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package NotePulse-iOS-unsigned.ipa
+        run: |
+          mkdir -p mobile/dist/Payload
+          cp -R mobile/ios/App/build/Build/Products/Release-iphoneos/App.app mobile/dist/Payload/
+          cd mobile/dist && zip -r -y NotePulse-iOS-unsigned.ipa Payload
+
+      - name: Upload iOS IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NotePulse-iOS-IPA
+          path: mobile/dist/NotePulse-iOS-unsigned.ipa
+          retention-days: 30

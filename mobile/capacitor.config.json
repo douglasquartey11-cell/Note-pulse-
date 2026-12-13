@@ -1,0 +1,40 @@
+{
+  "appId": "app.notepulse.study",
+  "appName": "NotePulse",
+  "webDir": "www",
+  "backgroundColor": "#050026",
+  "server": {
+    "url": "https://notepulse1.vercel.app",
+    "cleartext": false,
+    "errorPath": "offline.html",
+    "allowNavigation": [
+      "notepulse1.vercel.app",
+      "notepulse1-git-main-douglas-a6e8.vercel.app",
+      "vgfvmbwhijebjqrxguiy.supabase.co"
+    ]
+  },
+  "android": {
+    "backgroundColor": "#050026",
+    "allowMixedContent": false,
+    "captureInput": true
+  },
+  "ios": {
+    "backgroundColor": "#050026",
+    "contentInset": "automatic",
+    "scrollEnabled": true
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 600,
+      "launchAutoHide": true,
+      "backgroundColor": "#050026",
+      "showSpinner": false,
+      "androidScaleType": "CENTER_CROP"
+    },
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#050026",
+      "overlaysWebView": false
+    }
+  }
+}
