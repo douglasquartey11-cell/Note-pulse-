@@ -9,13 +9,13 @@ const {
 } = require("electron");
 
 const APP_URL = (
-  process.env.NOTEPULSE_DESKTOP_URL || "https://notepulse1.vercel.app"
+  process.env.NOTEPULSE_DESKTOP_URL || "https://note-pulse1.vercel.app"
 ).replace(/\/$/, "");
 
 const ALLOWED_INTERNAL_HOSTS = new Set([
   new URL(APP_URL).hostname,
-  "notepulse1.vercel.app",
-  "notepulse1-git-main-douglas-a6e8.vercel.app",
+  "note-pulse1.vercel.app",
+  "note-pulse1-git-main-douglas-a6e8.vercel.app",
   "vgfvmbwhijebjqrxguiy.supabase.co",
   "localhost",
   "127.0.0.1",

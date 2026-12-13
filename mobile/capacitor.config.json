@@ -4,12 +4,12 @@
   "webDir": "www",
   "backgroundColor": "#050026",
   "server": {
-    "url": "https://notepulse1.vercel.app",
+    "url": "https://note-pulse1.vercel.app",
     "cleartext": false,
     "errorPath": "offline.html",
     "allowNavigation": [
-      "notepulse1.vercel.app",
-      "notepulse1-git-main-douglas-a6e8.vercel.app",
+      "note-pulse1.vercel.app",
+      "note-pulse1-git-main-douglas-a6e8.vercel.app",
       "vgfvmbwhijebjqrxguiy.supabase.co"
     ]
   },
