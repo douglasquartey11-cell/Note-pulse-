@@ -1,0 +1,202 @@
+import { inngest } from "@/inngest/client";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { extractPdfPages } from "@/lib/pdf/extract";
+import { generateQuizFromPages } from "@/lib/ai/claude";
+
+export interface QuizGenerationEventData {
+  jobId: string;
+  userId: string;
+  courseId: string;
+  documentId: string;
+  questionCount?: number;
+}
+
+export const generateQuizJob = inngest.createFunction(
+  {
+    id: "generate-quiz-from-pdf",
+    retries: 1,
+    onFailure: async ({ event, error }) => {
+      const data = event.data.event.data as QuizGenerationEventData;
+      const admin = createAdminClient();
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Quiz generation failed unexpectedly.";
+
+      await admin
+        .from("generation_jobs")
+        .update({
+          status: "failed",
+          stage_message: "Quiz generation failed",
+          error_message: message,
+          completed_at: new Date().toISOString(),
+        })
+        .eq("id", data.jobId)
+        .eq("user_id", data.userId);
+    },
+  },
+  { event: "study/quiz.generate" },
+  async ({ event, step }) => {
+    const { jobId, userId, courseId, documentId, questionCount } =
+      event.data as QuizGenerationEventData;
+
+    const extracted = await step.run("extract-pdf-pages", async () => {
+      const admin = createAdminClient();
+
+      await admin
+        .from("generation_jobs")
+        .update({
+          status: "extracting",
+          progress: 20,
+          stage_message: "Extracting lecture notes for quiz...",
+          started_at: new Date().toISOString(),
+          error_message: null,
+        })
+        .eq("id", jobId)
+        .eq("user_id", userId);
+
+      const [{ data: doc, error: docError }, { data: course }] =
+        await Promise.all([
+          admin
+            .from("documents")
+            .select("id, file_name, storage_path, user_id, course_id")
+            .eq("id", documentId)
+            .eq("user_id", userId)
+            .single(),
+          admin
+            .from("courses")
+            .select("id, title")
+            .eq("id", courseId)
+            .eq("user_id", userId)
+            .single(),
+        ]);
+
+      if (docError || !doc) {
+        throw new Error("Lecture PDF record not found for this user.");
+      }
+
+      const { data: blob, error: downloadError } = await admin.storage
+        .from("lecture-pdfs")
+        .download(doc.storage_path);
+
+      if (downloadError || !blob) {
+        throw new Error("Could not download PDF from private storage.");
+      }
+
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      const pdfData = await extractPdfPages(bytes);
+
+      return {
+        fileName: doc.file_name,
+        courseTitle: course?.title ?? "Course",
+        pageCount: pdfData.pageCount,
+        pages: pdfData.pages,
+      };
+    });
+
+    const generated = await step.run("generate-and-validate-quiz", async () => {
+      const admin = createAdminClient();
+
+      await admin
+        .from("generation_jobs")
+        .update({
+          status: "generating",
+          progress: 55,
+          stage_message: `Writing multiple-choice questions from ${extracted.pageCount} pages...`,
+        })
+        .eq("id", jobId)
+        .eq("user_id", userId);
+
+      return await generateQuizFromPages({
+        courseTitle: extracted.courseTitle,
+        fileName: extracted.fileName,
+        pageCount: extracted.pageCount,
+        pages: extracted.pages,
+        questionCount,
+        onBatchProgress: async (completed, target) => {
+          const pct = Math.min(82, 35 + Math.round((completed / target) * 45));
+          await admin
+            .from("generation_jobs")
+            .update({
+              progress: pct,
+              stage_message: `Generated ${completed} of ${target} quiz questions...`,
+            })
+            .eq("id", jobId)
+            .eq("user_id", userId);
+        },
+      });
+    });
+
+    const savedQuiz = await step.run("save-quiz", async () => {
+      const admin = createAdminClient();
+
+      await admin
+        .from("generation_jobs")
+        .update({
+          status: "validating",
+          progress: 85,
+          stage_message: `Saving ${generated.quiz.questions.length} validated quiz questions...`,
+          model_used: generated.modelUsed,
+          attempts: generated.attempts,
+        })
+        .eq("id", jobId)
+        .eq("user_id", userId);
+
+      const { data: quizRow, error: quizError } = await admin
+        .from("quizzes")
+        .insert({
+          user_id: userId,
+          course_id: courseId,
+          document_id: documentId,
+          title: generated.quiz.title,
+          question_count: generated.quiz.questions.length,
+        })
+        .select("id")
+        .single();
+
+      if (quizError || !quizRow) {
+        throw new Error(`Failed to save quiz: ${quizError?.message ?? "unknown"}`);
+      }
+
+      const questionRows = generated.quiz.questions.map((q, index) => ({
+        user_id: userId,
+        quiz_id: quizRow.id,
+        position: index,
+        question: q.question,
+        options: q.options,
+        correct_index: q.correct_index,
+        explanation: q.explanation,
+        source_page: q.source_page,
+      }));
+
+      const { error: qError } = await admin
+        .from("quiz_questions")
+        .insert(questionRows);
+
+      if (qError) {
+        await admin.from("quizzes").delete().eq("id", quizRow.id);
+        throw new Error(`Failed to save quiz questions: ${qError.message}`);
+      }
+
+      await admin
+        .from("generation_jobs")
+        .update({
+          status: "completed",
+          progress: 100,
+          stage_message: `Created quiz with ${questionRows.length} questions`,
+          result_count: questionRows.length,
+          result_id: quizRow.id,
+          model_used: generated.modelUsed,
+          attempts: generated.attempts,
+          error_message: null,
+          completed_at: new Date().toISOString(),
+        })
+        .eq("id", jobId)
+        .eq("user_id", userId);
+
+      return { quizId: quizRow.id, count: questionRows.length };
+    });
+
+    return { jobId, ...savedQuiz, modelUsed: generated.modelUsed };
+  }
+);

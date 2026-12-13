@@ -1,0 +1,607 @@
+import "server-only";
+import Anthropic from "@anthropic-ai/sdk";
+import { GoogleGenAI } from "@google/genai";
+import {
+  getAiProvider,
+  getAnthropicModel,
+  getGeminiModel,
+  getGeminiSummaryModel,
+} from "@/lib/env";
+import {
+  buildDocumentSummarySchema,
+  buildFlashcardBatchSchema,
+  buildQuizBatchSchema,
+  formatPagesForPrompt,
+  generateAndValidateWithRetry,
+  type ExtractedPdfPage,
+  type GeneratedDocumentSummary,
+  type GeneratedFlashcard,
+  type GeneratedQuizBatch,
+  type SummaryDepth,
+} from "@/lib/ai/schemas";
+import {
+  buildFlashcardUserPrompt,
+  buildQuizUserPrompt,
+  buildSummaryUserPrompt,
+  FLASHCARD_SYSTEM_PROMPT,
+  QUIZ_SYSTEM_PROMPT,
+  SUMMARY_SYSTEM_PROMPT,
+} from "@/lib/ai/prompts";
+import { sanitizeSvgMarkup } from "@/lib/summaries/svg-sanitize";
+
+const FLASHCARD_RESPONSE_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    flashcards: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          front: { type: "string" },
+          back: { type: "string" },
+          source_page: { type: "integer" },
+          source_excerpt: { type: "string" },
+        },
+        required: ["front", "back", "source_page"],
+      },
+    },
+  },
+  required: ["flashcards"],
+};
+
+const QUIZ_RESPONSE_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    title: { type: "string" },
+    questions: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          question: { type: "string" },
+          options: {
+            type: "array",
+            items: { type: "string" },
+            minItems: 4,
+            maxItems: 4,
+          },
+          correct_index: { type: "integer" },
+          explanation: { type: "string" },
+          source_page: { type: "integer" },
+        },
+        required: [
+          "question",
+          "options",
+          "correct_index",
+          "explanation",
+          "source_page",
+        ],
+      },
+    },
+  },
+  required: ["title", "questions"],
+};
+
+const SUMMARY_RESPONSE_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    title: { type: "string" },
+    overview: { type: "string" },
+    key_takeaways: {
+      type: "array",
+      items: { type: "string" },
+    },
+    sections: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          heading: { type: "string" },
+          page_range: { type: "string" },
+          summary: { type: "string" },
+          key_points: {
+            type: "array",
+            items: { type: "string" },
+          },
+        },
+        required: ["heading", "page_range", "summary", "key_points"],
+      },
+    },
+    key_terms: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          term: { type: "string" },
+          definition: { type: "string" },
+          source_page: { type: "integer" },
+        },
+        required: ["term", "definition"],
+      },
+    },
+    study_questions: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          question: { type: "string" },
+          hint: { type: "string" },
+        },
+        required: ["question", "hint"],
+      },
+    },
+    calculations: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          title: { type: "string" },
+          formula: { type: "string" },
+          variables: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                symbol: { type: "string" },
+                meaning: { type: "string" },
+                unit: { type: "string" },
+              },
+              required: ["symbol", "meaning"],
+            },
+          },
+          steps: {
+            type: "array",
+            items: { type: "string" },
+          },
+          result: { type: "string" },
+          source_page: { type: "integer" },
+        },
+        required: ["title", "formula", "steps", "result"],
+      },
+    },
+    diagrams: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          title: { type: "string" },
+          caption: { type: "string" },
+          svg_markup: { type: "string" },
+          source_page: { type: "integer" },
+        },
+        required: ["title", "caption", "svg_markup"],
+      },
+    },
+  },
+  required: [
+    "title",
+    "overview",
+    "key_takeaways",
+    "sections",
+    "key_terms",
+    "study_questions",
+    "calculations",
+    "diagrams",
+  ],
+};
+
+function getAnthropicClient(): Anthropic {
+  const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
+  if (!apiKey) {
+    throw new Error(
+      "ANTHROPIC_API_KEY is not configured on the server. Add GEMINI_API_KEY (free tier) or ANTHROPIC_API_KEY to .env.local."
+    );
+  }
+  return new Anthropic({ apiKey });
+}
+
+function getGeminiClient(): GoogleGenAI {
+  const apiKey =
+    process.env.GEMINI_API_KEY?.trim() || process.env.GOOGLE_API_KEY?.trim();
+  if (!apiKey) {
+    throw new Error(
+      "GEMINI_API_KEY is not configured on the server. Get a free key at https://aistudio.google.com/apikey and add it to .env.local."
+    );
+  }
+  return new GoogleGenAI({ apiKey });
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isTransientOverloadError(errMsg: string): boolean {
+  return /(503|500|502|504|high demand|overloaded|unavailable|temporarily|rate limit|429)/i.test(
+    errMsg
+  );
+}
+
+function isModelUnavailableError(errMsg: string): boolean {
+  return /(403|404|not found|permission|quota|tier|billing|unsupported|invalid argument|thinking_level)/i.test(
+    errMsg
+  );
+}
+
+async function callConfiguredModel({
+  systemPrompt,
+  userPrompt,
+  correctionFeedback,
+  responseSchema,
+  maxOutputTokens = 4096,
+  geminiModelOverride,
+  thinkingLevel = "low",
+}: {
+  systemPrompt: string;
+  userPrompt: string;
+  correctionFeedback?: string;
+  responseSchema: Record<string, unknown>;
+  maxOutputTokens?: number;
+  geminiModelOverride?: string;
+  thinkingLevel?: "minimal" | "low" | "medium" | "high" | "xhigh";
+}): Promise<{ text: string; modelUsed: string }> {
+  const provider = getAiProvider();
+
+  if (provider === "gemini") {
+    const ai = getGeminiClient();
+    const primaryModel = geminiModelOverride || getGeminiModel();
+    const combinedInput = correctionFeedback
+      ? `${userPrompt}\n\nCorrection required: ${correctionFeedback}`
+      : userPrompt;
+
+    // Ordered fallback chain: frontier Gemini 4 models first, then high-capacity Gemini 3.5 Flash-Lite
+    const candidateModels = Array.from(
+      new Set(
+        geminiModelOverride
+          ? [
+              primaryModel,
+              "gemini-4-argon",
+              getGeminiModel(),
+              "gemini-3.5-flash-lite",
+            ]
+          : [primaryModel, "gemini-4-argon", "gemini-3.5-flash-lite"]
+      )
+    );
+
+    const invokeGemini = async (targetModel: string) => {
+      const generationConfig: {
+        max_output_tokens: number;
+        thinking_level?: "minimal" | "low" | "medium" | "high" | "xhigh";
+      } = {
+        max_output_tokens: Math.max(maxOutputTokens, 16384),
+      };
+
+      // Pass thinking_level for Gemini 4 models; flash-lite handles generation without high thinking
+      if (targetModel.startsWith("gemini-4-")) {
+        generationConfig.thinking_level = thinkingLevel;
+      }
+
+      return ai.interactions.create({
+        model: targetModel,
+        system_instruction: systemPrompt,
+        input: combinedInput,
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+          schema: responseSchema,
+        },
+        generation_config: generationConfig,
+        store: false,
+      });
+    };
+
+    let lastError: unknown = new Error("Gemini request failed.");
+
+    for (let mIdx = 0; mIdx < candidateModels.length; mIdx++) {
+      const targetModel = candidateModels[mIdx];
+      const maxAttemptsForModel = mIdx === 0 ? 2 : 2;
+
+      for (let attempt = 1; attempt <= maxAttemptsForModel; attempt++) {
+        try {
+          const interaction = await invokeGemini(targetModel);
+          return {
+            text: interaction.output_text ?? "",
+            modelUsed: targetModel,
+          };
+        } catch (err) {
+          lastError = err;
+          const errMsg = err instanceof Error ? err.message : String(err);
+
+          // Access / tier / model-not-found error -> immediately move to next model in chain
+          if (isModelUnavailableError(errMsg) && !isTransientOverloadError(errMsg)) {
+            break;
+          }
+
+          // Transient 503 / high-demand spike -> brief backoff, then retry or fail over to next model
+          if (isTransientOverloadError(errMsg)) {
+            if (attempt < maxAttemptsForModel) {
+              await sleep(1200 * attempt);
+              continue;
+            }
+            break; // try next model in fallback chain
+          }
+
+          // Non-retryable error (e.g. invalid API key 400/401)
+          throw err;
+        }
+      }
+    }
+
+    throw lastError;
+  }
+
+  const client = getAnthropicClient();
+  const modelUsed = getAnthropicModel();
+  const messages: Anthropic.MessageParam[] = correctionFeedback
+    ? [
+        { role: "user", content: userPrompt },
+        { role: "user", content: `Correction required: ${correctionFeedback}` },
+      ]
+    : [{ role: "user", content: userPrompt }];
+
+  const response = await client.messages.create({
+    model: modelUsed,
+    max_tokens: maxOutputTokens,
+    temperature: 0.2,
+    system: systemPrompt,
+    messages,
+  });
+
+  const text = response.content
+    .filter((block) => block.type === "text")
+    .map((block) => block.text)
+    .join("\n");
+
+  return { text, modelUsed };
+}
+
+export async function generateFlashcardsFromPages({
+  courseTitle,
+  fileName,
+  pageCount,
+  pages,
+  targetCount,
+}: {
+  courseTitle: string;
+  fileName: string;
+  pageCount: number;
+  pages: ExtractedPdfPage[];
+  targetCount?: number;
+}): Promise<{
+  flashcards: GeneratedFlashcard[];
+  modelUsed: string;
+  attempts: number;
+}> {
+  const desiredCount = Math.min(
+    Math.max(targetCount ?? Math.min(Math.max(pageCount * 2, 6), 24), 4),
+    30
+  );
+
+  const wrappedNotes = formatPagesForPrompt(pages);
+  const baseUserPrompt = buildFlashcardUserPrompt({
+    courseTitle,
+    fileName,
+    pageCount,
+    targetCount: desiredCount,
+    wrappedNotes,
+  });
+
+  const schema = buildFlashcardBatchSchema(pageCount);
+  let lastModelUsed =
+    getAiProvider() === "gemini" ? getGeminiModel() : getAnthropicModel();
+
+  const result = await generateAndValidateWithRetry({
+    schema,
+    maxRetries: 1,
+    generate: async (correctionFeedback) => {
+      const { text, modelUsed } = await callConfiguredModel({
+        systemPrompt: FLASHCARD_SYSTEM_PROMPT,
+        userPrompt: baseUserPrompt,
+        correctionFeedback,
+        responseSchema: FLASHCARD_RESPONSE_JSON_SCHEMA,
+      });
+      lastModelUsed = modelUsed;
+      return text;
+    },
+  });
+
+  return {
+    flashcards: result.data.flashcards,
+    modelUsed: lastModelUsed,
+    attempts: result.attempts,
+  };
+}
+
+const MAX_QUIZ_QUESTIONS_PER_BATCH = 10;
+
+export async function generateQuizFromPages({
+  courseTitle,
+  fileName,
+  pageCount,
+  pages,
+  questionCount = 30,
+  onBatchProgress,
+}: {
+  courseTitle: string;
+  fileName: string;
+  pageCount: number;
+  pages: ExtractedPdfPage[];
+  questionCount?: number;
+  onBatchProgress?: (completed: number, target: number) => Promise<void> | void;
+}): Promise<{
+  quiz: GeneratedQuizBatch;
+  modelUsed: string;
+  attempts: number;
+}> {
+  const desiredCount = Math.min(Math.max(questionCount, 4), 30);
+  const wrappedNotes = formatPagesForPrompt(pages);
+  const schema = buildQuizBatchSchema(pageCount);
+
+  let lastModelUsed =
+    getAiProvider() === "gemini" ? getGeminiModel() : getAnthropicModel();
+  let totalAttempts = 0;
+  let quizTitle = `${courseTitle} Practice Quiz`;
+  const collected: GeneratedQuizBatch["questions"] = [];
+  const seenQuestions = new Set<string>();
+
+  // Split large quizzes (e.g. 30 questions) into reliable <=10-question batches
+  const batchSizes: number[] = [];
+  let remaining = desiredCount;
+  while (remaining > 0) {
+    if (remaining <= MAX_QUIZ_QUESTIONS_PER_BATCH) {
+      batchSizes.push(remaining);
+      remaining = 0;
+    } else if (remaining <= MAX_QUIZ_QUESTIONS_PER_BATCH + 3) {
+      // Avoid a tiny trailing batch (<4) since schema requires >=3 questions
+      const firstHalf = Math.ceil(remaining / 2);
+      batchSizes.push(firstHalf, remaining - firstHalf);
+      remaining = 0;
+    } else {
+      batchSizes.push(MAX_QUIZ_QUESTIONS_PER_BATCH);
+      remaining -= MAX_QUIZ_QUESTIONS_PER_BATCH;
+    }
+  }
+
+  for (let batchIdx = 0; batchIdx < batchSizes.length; batchIdx++) {
+    const batchTarget = batchSizes[batchIdx];
+    const baseUserPrompt = buildQuizUserPrompt({
+      courseTitle,
+      fileName,
+      pageCount,
+      questionCount: batchTarget,
+      wrappedNotes,
+      excludeQuestions: collected.map((q) => q.question),
+    });
+
+    const result = await generateAndValidateWithRetry({
+      schema,
+      maxRetries: 1,
+      generate: async (correctionFeedback) => {
+        const { text, modelUsed } = await callConfiguredModel({
+          systemPrompt: QUIZ_SYSTEM_PROMPT,
+          userPrompt: baseUserPrompt,
+          correctionFeedback,
+          responseSchema: QUIZ_RESPONSE_JSON_SCHEMA,
+          maxOutputTokens: 8192,
+        });
+        lastModelUsed = modelUsed;
+        return text;
+      },
+    });
+
+    totalAttempts += result.attempts;
+    if (batchIdx === 0 && result.data.title) {
+      quizTitle = result.data.title;
+    }
+
+    for (const q of result.data.questions) {
+      const key = q.question.trim().toLowerCase();
+      if (seenQuestions.has(key)) continue;
+      seenQuestions.add(key);
+      collected.push(q);
+      if (collected.length >= desiredCount) break;
+    }
+
+    await onBatchProgress?.(collected.length, desiredCount);
+    if (collected.length >= desiredCount) break;
+  }
+
+  if (collected.length < 3) {
+    throw new Error(
+      "Could not generate enough unique quiz questions from this lecture."
+    );
+  }
+
+  return {
+    quiz: {
+      title: quizTitle,
+      questions: collected.slice(0, desiredCount),
+    },
+    modelUsed: lastModelUsed,
+    attempts: totalAttempts,
+  };
+}
+
+/**
+ * Deeply summarizes a full book, PDF, or PowerPoint presentation using
+ * Gemini 4 Neon (`gemini-4-neon`, 1M-token context, `thinking_level: "high"`)
+ * with strict Zod validation and automatic 1-retry correction.
+ */
+export async function generateDocumentSummaryFromPages({
+  fileName,
+  pageCount,
+  unitLabel,
+  pages,
+  depth = "comprehensive",
+}: {
+  fileName: string;
+  pageCount: number;
+  unitLabel: "page" | "slide" | "chapter" | "section";
+  pages: ExtractedPdfPage[];
+  depth?: SummaryDepth;
+}): Promise<{
+  summary: GeneratedDocumentSummary;
+  modelUsed: string;
+  attempts: number;
+  truncatedForContext: boolean;
+}> {
+  const provider = getAiProvider();
+  // Leverage Gemini 4 Neon's 1M-token window (~360k chars covers whole books cleanly)
+  const maxContextChars = provider === "gemini" ? 360_000 : 120_000;
+  const totalRawChars = pages.reduce((sum, p) => sum + p.text.length, 0);
+  const truncatedForContext = totalRawChars > maxContextChars;
+
+  const wrappedNotes = formatPagesForPrompt(pages, maxContextChars);
+  const baseUserPrompt = buildSummaryUserPrompt({
+    fileName,
+    pageCount,
+    unitLabel,
+    depth,
+    wrappedNotes,
+  });
+
+  const schema = buildDocumentSummarySchema(pageCount);
+  const targetModel =
+    provider === "gemini" ? getGeminiSummaryModel() : getAnthropicModel();
+  let lastModelUsed = targetModel;
+
+  const result = await generateAndValidateWithRetry({
+    schema,
+    maxRetries: 1,
+    generate: async (correctionFeedback) => {
+      const { text, modelUsed } = await callConfiguredModel({
+        systemPrompt: SUMMARY_SYSTEM_PROMPT,
+        userPrompt: baseUserPrompt,
+        correctionFeedback,
+        responseSchema: SUMMARY_RESPONSE_JSON_SCHEMA,
+        maxOutputTokens: 16384,
+        geminiModelOverride:
+          provider === "gemini" ? getGeminiSummaryModel() : undefined,
+        thinkingLevel: "high",
+      });
+      lastModelUsed = modelUsed;
+      return text;
+    },
+  });
+
+  // Sanitize all AI-generated SVG diagrams strictly before returning/persisting
+  const sanitizedDiagrams = (result.data.diagrams ?? [])
+    .map((d) => {
+      const cleanSvg = sanitizeSvgMarkup(d.svg_markup);
+      if (!cleanSvg) return null;
+      return {
+        ...d,
+        svg_markup: cleanSvg,
+      };
+    })
+    .filter((d): d is NonNullable<typeof d> => d !== null);
+
+  return {
+    summary: {
+      ...result.data,
+      diagrams: sanitizedDiagrams,
+    },
+    modelUsed: lastModelUsed,
+    attempts: result.attempts,
+    truncatedForContext,
+  };
+}
