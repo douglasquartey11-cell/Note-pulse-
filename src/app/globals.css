@@ -949,3 +949,28 @@ textarea::placeholder {
     transform: none;
   }
 }
+
+/* NotePulse brand wordmark — adapts cleanly across Light & Dark themes */
+.notepulse-wordmark-note {
+  color: light-dark(#0d0f33, #f5f8ff);
+}
+
+.notepulse-wordmark-pulse {
+  color: light-dark(#3b2eec, #82aaff);
+}
+
+.notepulse-wordmark-tagline {
+  color: light-dark(#0d0f33, #c3d2f8);
+}
+
+.notepulse-wordmark-note-dark {
+  color: #ffffff;
+}
+
+.notepulse-wordmark-pulse-dark {
+  color: #82b4ff;
+}
+
+.notepulse-wordmark-tagline-dark {
+  color: rgba(236, 243, 255, 0.85);
+}

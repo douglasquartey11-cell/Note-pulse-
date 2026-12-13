@@ -345,35 +345,74 @@ export async function renderFlashcardToPngBlob(
   ctx.fillStyle = headerGrad;
   ctx.fillRect(cardX, cardY, cardW, headerH);
 
-  // Brand emblem square + NotePulse title
+  // Brand emblem (folded N ribbon + pulse cutout) + two-tone NotePulse title
   const logoX = cardX + contentPadX;
   const logoY = cardY + (headerH - 40) / 2;
   drawRoundedRect(ctx, logoX, logoY, 40, 40, 10);
-  ctx.fillStyle = "#0a6de4";
+  ctx.fillStyle = "rgba(7, 1, 65, 0.72)";
   ctx.fill();
 
-  // Minimal open-book glyph inside emblem
-  ctx.strokeStyle = "#ffffff";
-  ctx.lineWidth = 2.4;
+  // Left vertical cyan-to-azure bar
+  const lx = logoX + 9;
+  const rx = logoX + 31;
+  const ty = logoY + 8;
+  const by = logoY + 32;
+  const sw = 6.5;
+
+  const leftGrad = ctx.createLinearGradient(lx, ty, lx, by);
+  leftGrad.addColorStop(0, "#10d5ff");
+  leftGrad.addColorStop(1, "#0a8ef5");
+  ctx.fillStyle = leftGrad;
+  ctx.beginPath();
+  ctx.roundRect(lx, ty, sw, by - ty, 2.5);
+  ctx.fill();
+
+  // Right vertical violet-to-indigo bar
+  const rightGrad = ctx.createLinearGradient(rx, ty, rx, by);
+  rightGrad.addColorStop(0, "#9155ff");
+  rightGrad.addColorStop(1, "#4e1ee8");
+  ctx.fillStyle = rightGrad;
+  ctx.beginPath();
+  ctx.roundRect(rx - sw, ty, sw, by - ty, 2.5);
+  ctx.fill();
+
+  // Diagonal folded blue-indigo ribbon
+  const diagGrad = ctx.createLinearGradient(lx, ty, rx, by);
+  diagGrad.addColorStop(0, "#0a7df5");
+  diagGrad.addColorStop(0.55, "#2b4ef2");
+  diagGrad.addColorStop(1, "#5c2cf6");
+  ctx.fillStyle = diagGrad;
+  ctx.beginPath();
+  ctx.moveTo(lx + 1, ty + 1);
+  ctx.lineTo(lx + sw + 0.5, ty + 1);
+  ctx.lineTo(rx - 1, by - 1);
+  ctx.lineTo(rx - sw - 0.5, by - 1);
+  ctx.closePath();
+  ctx.fill();
+
+  // Sharp pulse notch inside diagonal bar
+  ctx.strokeStyle = "#070141";
+  ctx.lineWidth = 2.2;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
+  const cx = logoX + 20;
+  const cy = logoY + 20;
   ctx.beginPath();
-  ctx.moveTo(logoX + 20, logoY + 13);
-  ctx.lineTo(logoX + 20, logoY + 28);
-  ctx.moveTo(logoX + 20, logoY + 14);
-  ctx.quadraticCurveTo(logoX + 15, logoY + 11, logoX + 10, logoY + 14);
-  ctx.lineTo(logoX + 10, logoY + 27);
-  ctx.quadraticCurveTo(logoX + 15, logoY + 24, logoX + 20, logoY + 27);
-  ctx.moveTo(logoX + 20, logoY + 14);
-  ctx.quadraticCurveTo(logoX + 25, logoY + 11, logoX + 30, logoY + 14);
-  ctx.lineTo(logoX + 30, logoY + 27);
-  ctx.quadraticCurveTo(logoX + 25, logoY + 24, logoX + 20, logoY + 27);
+  ctx.moveTo(cx - 4.5, cy + 0.5);
+  ctx.lineTo(cx - 2, cy + 0.5);
+  ctx.lineTo(cx - 0.5, cy - 3.5);
+  ctx.lineTo(cx + 1.5, cy + 4);
+  ctx.lineTo(cx + 3, cy + 0.5);
+  ctx.lineTo(cx + 5, cy + 0.5);
   ctx.stroke();
 
-  ctx.fillStyle = "#ffffff";
   ctx.font = `700 22px ${headingFontFamily}`;
   ctx.textBaseline = "middle";
-  ctx.fillText("NotePulse", logoX + 54, cardY + headerH / 2 + 1);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText("Note", logoX + 52, cardY + headerH / 2 + 1);
+  const noteWidth = ctx.measureText("Note").width;
+  ctx.fillStyle = "#82b4ff";
+  ctx.fillText("Pulse", logoX + 52 + noteWidth, cardY + headerH / 2 + 1);
 
   // Right-aligned pills in header: Course name + Page N
   const pillFont = `600 14px ${bodyFontFamily}`;

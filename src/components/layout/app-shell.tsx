@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  BookOpen,
   BookText,
   CalendarClock,
   ClipboardCheck,
@@ -14,6 +13,7 @@ import {
   Sun,
 } from "lucide-react";
 import { signOutAction } from "@/app/(auth)/actions";
+import { NotePulseLogo } from "@/components/ui/notepulse-logo";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 
 interface AppShellProps {
@@ -47,13 +47,10 @@ export function AppShell({ userEmail, displayName, children }: AppShellProps) {
         <div className="flex items-center justify-between gap-2 px-4 py-4 lg:border-b lg:border-[#d8e0f5] lg:px-4 lg:py-5">
           <Link
             href="/dashboard"
-            className="flex min-w-0 items-center gap-2 font-bold tracking-tight text-[#070141] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a6de4]"
-            style={{ fontFamily: "var(--font-heading)", fontSize: "1.125rem" }}
+            aria-label="NotePulse dashboard"
+            className="flex min-w-0 items-center rounded-[8px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a6de4]"
           >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[#0a6de4] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_4px_12px_-4px_rgba(10,109,228,0.5)]">
-              <BookOpen className="h-4 w-4" aria-hidden="true" />
-            </span>
-            <span className="truncate">NotePulse</span>
+            <NotePulseLogo variant="adaptive" size="sm" />
           </Link>
 
           <div className="flex shrink-0 items-center gap-2">

@@ -1,6 +1,5 @@
 import Link from "next/link";
 import {
-  BookOpen,
   Brain,
   CalendarClock,
   CheckCircle2,
@@ -9,6 +8,7 @@ import {
 } from "lucide-react";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
+import { NotePulseLogo } from "@/components/ui/notepulse-logo";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 
 export default async function HomePage() {
@@ -31,13 +31,10 @@ export default async function HomePage() {
         <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4 sm:px-6">
           <Link
             href="/"
-            className="flex items-center gap-2.5 font-bold tracking-tight text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7cc0ff]"
-            style={{ fontFamily: "var(--font-heading)", fontSize: "1.25rem" }}
+            aria-label="NotePulse home"
+            className="flex items-center rounded-[8px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7cc0ff]"
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-[8px] bg-[#0a6de4] text-white">
-              <BookOpen className="h-5 w-5" aria-hidden="true" />
-            </span>
-            NotePulse
+            <NotePulseLogo variant="on-dark" size="md" showTagline />
           </Link>
 
           <nav aria-label="Primary" className="flex items-center gap-2.5 sm:gap-3">

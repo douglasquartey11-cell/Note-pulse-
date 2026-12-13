@@ -37,11 +37,16 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 56px;
-        height: 56px;
-        border-radius: 14px;
-        background: linear-gradient(135deg, #0a6de4, #1259cd, #330067);
+        width: 64px;
+        height: 64px;
+        border-radius: 16px;
         margin-bottom: 18px;
+        overflow: hidden;
+      }
+      .badge img {
+        width: 64px;
+        height: 64px;
+        display: block;
       }
       h1 {
         margin: 0;
@@ -74,10 +79,7 @@
   <body>
     <main class="card">
       <div class="badge" aria-hidden="true">
-        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
-          <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
-        </svg>
+        <img src="assets/icon.png" alt="" />
       </div>
       <h1>Unable to reach NotePulse</h1>
       <p>
