@@ -37,7 +37,7 @@
       ],
       "icon": "assets/icon.ico",
       "artifactName": "NotePulse Setup ${version}.${ext}",
-      "signAndEditExecutable": false
+      "signExecutable": false
     },
     "nsis": {
       "oneClick": false,
