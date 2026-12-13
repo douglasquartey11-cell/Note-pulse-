@@ -90,21 +90,47 @@
 }
 
 /* Fast solid base on body (ambient gradients live on GPU-isolated .ambient-backdrop — no background-attachment: fixed!) */
+html {
+  overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 body {
   background-color: var(--bg-page);
   color: var(--text-main);
   font-family: var(--font-body);
   font-size: 16px;
   line-height: 1.65;
+  width: 100%;
+  min-width: 0;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
 }
 
-/* Typography Scale (from user typography guide) */
+.safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Typography Scale (proportional across mobile 360px+ and desktop) */
 .type-h1 {
   font-family: var(--font-heading);
   font-weight: 700;
-  font-size: clamp(2.25rem, 3.2vw, 2.75rem); /* 36px - 44px */
-  line-height: 1.2;
+  font-size: clamp(1.625rem, 4.8vw, 2.75rem); /* 26px mobile -> 44px desktop */
+  line-height: 1.18;
   letter-spacing: -0.02em;
   color: var(--heading-ink);
 }
@@ -112,8 +138,8 @@ body {
 .type-h2 {
   font-family: var(--font-heading);
   font-weight: 600;
-  font-size: clamp(1.5rem, 2.2vw, 1.75rem); /* 24px - 28px */
-  line-height: 1.3;
+  font-size: clamp(1.25rem, 3vw, 1.75rem); /* 20px mobile -> 28px desktop */
+  line-height: 1.28;
   letter-spacing: -0.015em;
   color: var(--heading-ink);
 }
@@ -121,8 +147,8 @@ body {
 .type-h3 {
   font-family: var(--font-heading);
   font-weight: 600;
-  font-size: clamp(1.125rem, 1.4vw, 1.25rem); /* 18px - 20px */
-  line-height: 1.4;
+  font-size: clamp(1.0625rem, 2vw, 1.25rem); /* 17px mobile -> 20px desktop */
+  line-height: 1.38;
   letter-spacing: -0.01em;
   color: var(--heading-ink);
 }
@@ -148,8 +174,9 @@ body {
   line-height: 1.2;
 }
 
-/* Glassmorphism 2.0 Primary Panel (12px radius, 20px padding, specular rim, zero scroll-jank) */
+/* Glassmorphism 2.0 Primary Panel (12px radius, 16px mobile / 20px desktop padding) */
 .panel {
+  min-width: 0;
   background: linear-gradient(
     145deg var(--in-oklab),
     var(--glass-surface) 0%,
@@ -157,7 +184,7 @@ body {
   );
   border: 1px solid var(--glass-border);
   border-radius: 12px;
-  padding: 20px;
+  padding: 16px;
   box-shadow:
     inset 0 1px 0 var(--glass-specular),
     inset 0 -1px 0 rgba(18, 89, 205, 0.12),
@@ -165,6 +192,12 @@ body {
     0 12px 30px -12px var(--glass-shadow-outer),
     0 2px 8px -2px rgba(7, 1, 65, 0.08);
   transition: box-shadow 180ms ease, border-color 180ms ease, transform 180ms ease;
+}
+
+@media (min-width: 640px) {
+  .panel {
+    padding: 20px;
+  }
 }
 
 /* Nested subtle glass container (cards inside panels, dropzones, answer blocks) */
@@ -181,9 +214,10 @@ body {
     0 4px 12px -6px var(--glass-shadow-outer);
 }
 
-/* Midnight-Cobalt-Violet Focal Hero Card with signature 8px 8px 0 Electric Azure highlight shadow */
+/* Midnight-Cobalt-Violet Focal Hero Card with signature highlight shadow */
 .hero-card {
   position: relative;
+  min-width: 0;
   isolation: isolate;
   overflow: hidden;
   background: linear-gradient(
@@ -195,12 +229,23 @@ body {
   color: #ffffff;
   border: 1px solid rgba(124, 192, 255, 0.34);
   border-radius: 12px;
-  padding: 24px;
+  padding: 18px;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.28),
     inset 0 -1px 0 rgba(7, 1, 65, 0.5),
-    8px 8px 0 rgba(10, 109, 228, 0.92),
+    5px 5px 0 rgba(10, 109, 228, 0.92),
     0 20px 44px -16px rgba(5, 0, 38, 0.52);
+}
+
+@media (min-width: 640px) {
+  .hero-card {
+    padding: 24px;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.28),
+      inset 0 -1px 0 rgba(7, 1, 65, 0.5),
+      8px 8px 0 rgba(10, 109, 228, 0.92),
+      0 20px 44px -16px rgba(5, 0, 38, 0.52);
+  }
 }
 
 .hero-card::before {

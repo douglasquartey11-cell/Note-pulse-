@@ -16,7 +16,8 @@
   "android": {
     "backgroundColor": "#050026",
     "allowMixedContent": false,
-    "captureInput": true
+    "captureInput": true,
+    "adjustMarginsForEdgeToEdge": "auto"
   },
   "ios": {
     "backgroundColor": "#050026",

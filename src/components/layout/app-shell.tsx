@@ -41,10 +41,10 @@ export function AppShell({ userEmail, displayName, children }: AppShellProps) {
   };
 
   return (
-    <div className="min-h-screen text-[#070141] lg:flex">
+    <div className="min-h-screen w-full overflow-x-clip text-[#070141] lg:flex">
       {/* Transparent sidebar (~208px on desktop; stacks at top on narrow screens) */}
-      <aside className="glass-sidebar sticky top-0 z-30 border-b text-[#070141] lg:flex lg:h-screen lg:w-[208px] lg:shrink-0 lg:flex-col lg:border-b-0 lg:border-r">
-        <div className="flex items-center justify-between gap-2 px-4 py-4 lg:border-b lg:border-[#d8e0f5] lg:px-4 lg:py-5">
+      <aside className="glass-sidebar safe-top sticky top-0 z-30 border-b text-[#070141] lg:flex lg:h-screen lg:w-[208px] lg:shrink-0 lg:flex-col lg:border-b-0 lg:border-r">
+        <div className="flex items-center justify-between gap-2 px-4 py-3 lg:border-b lg:border-[#d8e0f5] lg:px-4 lg:py-5">
           <Link
             href="/dashboard"
             aria-label="NotePulse dashboard"
@@ -69,7 +69,7 @@ export function AppShell({ userEmail, displayName, children }: AppShellProps) {
 
         <nav
           aria-label="Main navigation"
-          className="flex gap-1.5 overflow-x-auto px-3 pb-3 lg:flex-1 lg:flex-col lg:gap-1.5 lg:overflow-visible lg:p-3"
+          className="no-scrollbar flex gap-1.5 overflow-x-auto px-3 pb-2.5 lg:flex-1 lg:flex-col lg:gap-1.5 lg:overflow-visible lg:p-3"
         >
           {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
             const active = isActive(href);
@@ -78,7 +78,7 @@ export function AppShell({ userEmail, displayName, children }: AppShellProps) {
                 key={href}
                 href={href}
                 aria-current={active ? "page" : undefined}
-                className={`type-nav flex h-11 shrink-0 items-center gap-2.5 rounded-[8px] px-3 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a6de4] ${
+                className={`type-nav flex h-10 shrink-0 items-center gap-2 rounded-[8px] px-3 text-[13.5px] transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a6de4] lg:h-11 lg:gap-2.5 lg:text-[15px] ${
                   active
                     ? "bg-[#0a6de4] !font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_18px_-6px_rgba(10,109,228,0.55)]"
                     : "text-[#46507a] hover:bg-[#0a6de4]/12 hover:text-[#070141]"
@@ -112,7 +112,7 @@ export function AppShell({ userEmail, displayName, children }: AppShellProps) {
 
       <main
         id="main-content"
-        className="mx-auto w-full max-w-6xl flex-1 p-5 lg:p-8"
+        className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 py-5 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] sm:p-6 lg:p-8"
       >
         {children}
       </main>

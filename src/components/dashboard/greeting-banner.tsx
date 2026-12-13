@@ -20,12 +20,12 @@ export function GreetingBanner({ displayName }: GreetingBannerProps) {
   }, []);
 
   return (
-    <div className="border-b border-[#d8e0f5] pb-5">
+    <div className="border-b border-[#d8e0f5] pb-4 sm:pb-5">
       <p
-        className="font-bold tracking-tight text-[#070141]"
+        className="break-words font-bold tracking-tight text-[#070141]"
         style={{
           fontFamily: "var(--font-heading)",
-          fontSize: "clamp(1.85rem, 3vw, 2.35rem)",
+          fontSize: "clamp(1.375rem, 4.4vw, 2.35rem)",
           lineHeight: 1.2,
           letterSpacing: "-0.02em",
         }}

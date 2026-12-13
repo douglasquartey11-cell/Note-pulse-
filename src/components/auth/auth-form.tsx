@@ -230,20 +230,20 @@ export function AuthForm({
 
   return (
     <div className="flex w-full max-w-[400px] flex-col items-center">
-      <section className="auth-glass-card w-full px-8 py-10 sm:px-10 sm:py-11">
+      <section className="auth-glass-card w-full px-6 py-8 sm:px-10 sm:py-11">
         <h1 id="auth-heading" className="sr-only">
           {isSignUp ? "Create your NotePulse account" : "Log in to NotePulse"}
         </h1>
 
         {/* Centered Circular User Silhouette Avatar */}
-        <div className="mb-9 flex justify-center">
+        <div className="mb-7 flex justify-center sm:mb-9">
           <div
             aria-hidden="true"
-            className="auth-avatar-ring flex h-24 w-24 items-end justify-center overflow-hidden rounded-full"
+            className="auth-avatar-ring flex h-20 w-20 items-end justify-center overflow-hidden rounded-full sm:h-24 sm:w-24"
           >
             <svg
               viewBox="0 0 96 96"
-              className="h-24 w-24"
+              className="h-20 w-20 sm:h-24 sm:w-24"
               role="presentation"
               aria-hidden="true"
             >

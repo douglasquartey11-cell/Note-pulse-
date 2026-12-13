@@ -14,29 +14,33 @@ export function NotePulseLogo({
   showTagline = false,
   className = "",
 }: NotePulseLogoProps) {
-  const iconPx = size === "sm" ? 30 : 38;
-  const wordmarkSize = size === "sm" ? "1.125rem" : "1.35rem";
+  const iconClass =
+    size === "sm"
+      ? "h-[28px] w-[28px] sm:h-[30px] sm:w-[30px]"
+      : "h-[30px] w-[30px] sm:h-[38px] sm:w-[38px]";
+  const wordmarkClass =
+    size === "sm"
+      ? "text-[1.0625rem] sm:text-[1.125rem]"
+      : "text-[1.125rem] sm:text-[1.35rem]";
   const onDark = variant === "on-dark";
 
   return (
-    <span className={`inline-flex min-w-0 items-center gap-2 ${className}`}>
+    <span className={`inline-flex min-w-0 items-center gap-1.5 sm:gap-2 ${className}`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src="/notepulse-mark.png"
         alt=""
         aria-hidden="true"
-        width={iconPx}
-        height={iconPx}
+        width={size === "sm" ? 30 : 38}
+        height={size === "sm" ? 30 : 38}
         decoding="async"
-        className="shrink-0 object-contain select-none"
-        style={{ width: iconPx, height: iconPx }}
+        className={`shrink-0 object-contain select-none ${iconClass}`}
       />
       <span className="flex min-w-0 flex-col leading-none">
         <span
-          className="truncate font-extrabold tracking-[-0.03em]"
+          className={`truncate font-extrabold tracking-[-0.03em] ${wordmarkClass}`}
           style={{
             fontFamily: "var(--font-heading)",
-            fontSize: wordmarkSize,
             lineHeight: 1.05,
           }}
         >

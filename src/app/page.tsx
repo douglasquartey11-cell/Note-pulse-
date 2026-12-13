@@ -26,32 +26,38 @@ export default async function HomePage() {
   }
 
   return (
-    <div className="min-h-screen text-[#070141]">
-      <header className="glass-header sticky top-0 z-30 text-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4 sm:px-6">
+    <div className="min-h-screen w-full overflow-x-clip text-[#070141]">
+      <header className="glass-header safe-top sticky top-0 z-30 text-white">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:px-6 sm:py-4">
           <Link
             href="/"
             aria-label="NotePulse home"
-            className="flex items-center rounded-[8px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7cc0ff]"
+            className="flex min-w-0 shrink items-center rounded-[8px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7cc0ff]"
           >
             <NotePulseLogo variant="on-dark" size="md" showTagline />
           </Link>
 
-          <nav aria-label="Primary" className="flex items-center gap-2.5 sm:gap-3">
+          <nav aria-label="Primary" className="flex shrink-0 items-center gap-1.5 sm:gap-3">
             <ThemeToggle variant="dark-bar" />
             {isSignedIn ? (
-              <Link href="/dashboard" className="btn-highlight">
-                Open Dashboard
+              <Link
+                href="/dashboard"
+                className="btn-highlight !h-10 !px-3.5 !text-[13px] whitespace-nowrap sm:!h-11 sm:!px-[18px] sm:!text-[0.9375rem]"
+              >
+                Dashboard
               </Link>
             ) : (
               <>
                 <Link
                   href="/login"
-                  className="type-nav inline-flex h-11 items-center rounded-[8px] px-4 text-[#f6f8fc] transition hover:bg-[#1259cd]"
+                  className="type-nav inline-flex h-10 items-center whitespace-nowrap rounded-[8px] px-2.5 text-[13px] text-[#f6f8fc] transition hover:bg-[#1259cd] sm:h-11 sm:px-4 sm:text-[0.9375rem]"
                 >
                   Log in
                 </Link>
-                <Link href="/signup" className="btn-highlight">
+                <Link
+                  href="/signup"
+                  className="btn-highlight !h-10 !px-3 !text-[13px] whitespace-nowrap sm:!h-11 sm:!px-[18px] sm:!text-[0.9375rem]"
+                >
                   Get started
                 </Link>
               </>
@@ -60,8 +66,11 @@ export default async function HomePage() {
         </div>
       </header>
 
-      <main id="main-content" className="mx-auto max-w-6xl px-5 py-14 sm:px-6 sm:py-20">
-        <section className="hero-card relative overflow-hidden p-8 sm:p-12">
+      <main
+        id="main-content"
+        className="mx-auto max-w-6xl px-4 py-8 pb-[calc(3rem+env(safe-area-inset-bottom,0px))] sm:px-6 sm:py-16"
+      >
+        <section className="hero-card relative overflow-hidden !p-6 sm:!p-12">
           <div className="max-w-3xl">
             <h1 className="type-h1 !text-white">
               Turn lecture PDFs into flashcards, quizzes &amp; a weekly revision plan

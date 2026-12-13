@@ -583,8 +583,8 @@ export default async function DashboardPage() {
             </div>
           </div>
         ) : (
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[580px] border-collapse text-left">
+          <div className="mt-4 -mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+            <table className="w-full min-w-[540px] border-collapse text-left">
               <thead>
                 <tr className="type-badge border-b border-[#d8e0f5] uppercase tracking-wide text-[#46507a]">
                   <th scope="col" className="py-3 pr-4">

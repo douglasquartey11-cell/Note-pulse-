@@ -424,7 +424,7 @@ export function OpeningIntro() {
       <button
         type="button"
         onClick={handleSkip}
-        className="fixed bottom-[5%] left-1/2 -translate-x-1/2 cursor-pointer whitespace-nowrap rounded-full border border-[#393d58] bg-[#101426]/90 px-5 py-2.5 text-[13px] font-medium tracking-[0.03em] text-[#dadffb] transition hover:bg-[#272c47] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7cc0ff]"
+        className="fixed bottom-[max(5%,calc(1.5rem+env(safe-area-inset-bottom,0px)))] left-1/2 -translate-x-1/2 cursor-pointer whitespace-nowrap rounded-full border border-[#393d58] bg-[#101426]/90 px-5 py-2.5 text-[13px] font-medium tracking-[0.03em] text-[#dadffb] transition hover:bg-[#272c47] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7cc0ff]"
       >
         Skip intro
       </button>
