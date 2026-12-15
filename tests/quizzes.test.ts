@@ -4,6 +4,10 @@ import {
   gradeQuizSubmission,
   submitQuizAttemptSchema,
 } from "@/lib/quizzes/scoring";
+import {
+  isDuplicateQuizQuestion,
+  partitionPagesForBatches,
+} from "@/lib/quizzes/dedupe";
 
 describe("quiz AI schema validation", () => {
   const sampleQuestion = (overrides = {}) => ({
@@ -117,5 +121,77 @@ describe("quiz grading and attempt validation", () => {
         ],
       }).success
     ).toBe(false);
+  });
+});
+
+describe("quiz near-duplicate detection & batch page partitioning", () => {
+  it("detects paraphrased duplicate questions and same-slide same-answer repeats while allowing distinct questions", () => {
+    const existing = [
+      {
+        question:
+          "When a step input is applied at t = 0.5 s, why does a dynamic system (such as an RC circuit) rise gradually instead of jumping instantaneously?",
+        correctAnswer:
+          "Because its internal state (stored charge) must build up over time.",
+        sourcePage: 12,
+      },
+    ];
+
+    // Paraphrased repeat of the same RC circuit concept -> flagged as duplicate
+    expect(
+      isDuplicateQuizQuestion(
+        {
+          question:
+            "Why does an RC circuit dynamic system rise gradually instead of jumping instantaneously when a step input is applied?",
+          correctAnswer: "Stored charge builds up over time.",
+          sourcePage: 12,
+        },
+        existing
+      )
+    ).toBe(true);
+
+    // Same slide & identical correct answer with different wording -> flagged as duplicate
+    expect(
+      isDuplicateQuizQuestion(
+        {
+          question:
+            "What physical property prevents a capacitor voltage from changing instantaneously?",
+          correctAnswer:
+            "Because its internal state (stored charge) must build up over time.",
+          sourcePage: 12,
+        },
+        existing
+      )
+    ).toBe(true);
+
+    // Genuinely distinct question on a different concept/slide -> allowed
+    expect(
+      isDuplicateQuizQuestion(
+        {
+          question:
+            "How is the time constant tau defined in terms of resistance R and capacitance C?",
+          correctAnswer: "tau = R * C",
+          sourcePage: 15,
+        },
+        existing
+      )
+    ).toBe(false);
+  });
+
+  it("partitions long decks into non-overlapping page slices per batch and keeps short decks intact", () => {
+    const thirtySlides = Array.from({ length: 30 }, (_, i) => ({
+      pageNumber: i + 1,
+      text: `Slide ${i + 1}`,
+    }));
+    const slices = partitionPagesForBatches(thirtySlides, 3);
+    expect(slices).toHaveLength(3);
+    expect([slices[0].startPage, slices[0].endPage]).toEqual([1, 10]);
+    expect([slices[1].startPage, slices[1].endPage]).toEqual([11, 20]);
+    expect([slices[2].startPage, slices[2].endPage]).toEqual([21, 30]);
+
+    const shortDeck = thirtySlides.slice(0, 4);
+    const shortSlices = partitionPagesForBatches(shortDeck, 3);
+    expect(shortSlices).toHaveLength(3);
+    expect(shortSlices[0].pages).toHaveLength(4);
+    expect(shortSlices[2].pages).toHaveLength(4);
   });
 });

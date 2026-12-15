@@ -246,12 +246,53 @@ export async function runQuizPipelineLocal(
       .eq("id", jobId)
       .eq("user_id", userId);
 
+    // Load previously generated questions for this document so new quizzes never repeat earlier ones
+    const { data: priorQuizzes } = await admin
+      .from("quizzes")
+      .select("id")
+      .eq("user_id", userId)
+      .eq("document_id", documentId)
+      .order("created_at", { ascending: false })
+      .limit(10);
+
+    const priorQuizIds = (priorQuizzes ?? []).map((q) => q.id);
+    let existingQuestions: Array<{
+      question: string;
+      correctAnswer?: string;
+      sourcePage?: number;
+    }> = [];
+
+    if (priorQuizIds.length > 0) {
+      const { data: priorQs } = await admin
+        .from("quiz_questions")
+        .select("question, options, correct_index, source_page")
+        .eq("user_id", userId)
+        .in("quiz_id", priorQuizIds)
+        .limit(120);
+
+      existingQuestions = (
+        (priorQs as Array<{
+          question: string;
+          options: string[];
+          correct_index: number;
+          source_page: number;
+        }> | null) ?? []
+      ).map((row) => ({
+        question: row.question,
+        correctAnswer: Array.isArray(row.options)
+          ? row.options[row.correct_index]
+          : undefined,
+        sourcePage: row.source_page,
+      }));
+    }
+
     const generated = await generateQuizFromPages({
       courseTitle: course?.title ?? "Course",
       fileName: doc.file_name,
       pageCount: extracted.pageCount,
       pages: extracted.pages,
       questionCount,
+      existingQuestions,
       onBatchProgress: async (completed, target) => {
         const pct = Math.min(82, 35 + Math.round((completed / target) * 45));
         await admin
