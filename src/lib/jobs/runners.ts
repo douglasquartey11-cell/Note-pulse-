@@ -5,6 +5,7 @@ import {
   generateFlashcardsFromPages,
   generateQuizFromPages,
 } from "@/lib/ai/claude";
+import { buildAdaptiveQuizGuidance } from "@/lib/exams/readiness";
 
 export interface FlashcardPipelineInput {
   jobId: string;
@@ -286,6 +287,46 @@ export async function runQuizPipelineLocal(
       }));
     }
 
+    // Adaptive Quizzing: analyze recent quiz attempt answers on this document/course
+    let adaptiveGuidance: string | null = null;
+    if (priorQuizIds.length > 0) {
+      const [{ data: priorAttempts }, { data: priorQMeta }] = await Promise.all([
+        admin
+          .from("quiz_attempts")
+          .select("answers")
+          .eq("user_id", userId)
+          .in("quiz_id", priorQuizIds)
+          .order("completed_at", { ascending: false })
+          .limit(8),
+        admin
+          .from("quiz_questions")
+          .select("id, question, source_page")
+          .eq("user_id", userId)
+          .in("quiz_id", priorQuizIds)
+          .limit(150),
+      ]);
+
+      const metaMap = new Map(
+        ((priorQMeta as Array<{ id: string; question: string; source_page: number }> | null) ?? []).map(
+          (m) => [m.id, m]
+        )
+      );
+      const stats: Array<{ source_page: number; question: string; is_correct: boolean }> = [];
+      for (const att of (priorAttempts as Array<{ answers?: Array<{ question_id: string; is_correct: boolean }> }> | null) ?? []) {
+        for (const ans of att.answers ?? []) {
+          const meta = metaMap.get(ans.question_id);
+          if (meta) {
+            stats.push({
+              source_page: meta.source_page,
+              question: meta.question,
+              is_correct: Boolean(ans.is_correct),
+            });
+          }
+        }
+      }
+      adaptiveGuidance = buildAdaptiveQuizGuidance(stats);
+    }
+
     const generated = await generateQuizFromPages({
       courseTitle: course?.title ?? "Course",
       fileName: doc.file_name,
@@ -293,6 +334,7 @@ export async function runQuizPipelineLocal(
       pages: extracted.pages,
       questionCount,
       existingQuestions,
+      adaptiveGuidance,
       onBatchProgress: async (completed, target) => {
         const pct = Math.min(85, 55 + Math.round((completed / target) * 30));
         await admin

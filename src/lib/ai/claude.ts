@@ -450,6 +450,7 @@ export async function generateQuizFromPages({
   pages,
   questionCount = 30,
   existingQuestions = [],
+  adaptiveGuidance = null,
   onBatchProgress,
 }: {
   courseTitle: string;
@@ -458,6 +459,7 @@ export async function generateQuizFromPages({
   pages: ExtractedPdfPage[];
   questionCount?: number;
   existingQuestions?: QuizQuestionFingerprint[];
+  adaptiveGuidance?: string | null;
   onBatchProgress?: (completed: number, target: number) => Promise<void> | void;
 }): Promise<{
   quiz: GeneratedQuizBatch;
@@ -568,9 +570,12 @@ export async function generateQuizFromPages({
         batchSizes.length > 1
           ? Math.min(batchTarget + 1, MAX_QUIZ_QUESTIONS_PER_BATCH)
           : batchTarget;
-      const focusRange = hasDisjointSlice
+      const baseRange = hasDisjointSlice
         ? `Write all ${requestTarget} questions strictly from pages/slides ${partition.startPage}–${partition.endPage}, spreading across different pages in this range.`
         : `Spread all ${requestTarget} questions evenly across pages/slides 1–${pageCount} (Batch ${batchIdx + 1} of ${batchSizes.length} — focus ONLY on your assigned angle below so you never overlap other batches).`;
+      const focusRange = adaptiveGuidance
+        ? `${baseRange}\n${adaptiveGuidance}`
+        : baseRange;
       const angleHint =
         QUIZ_BATCH_ANGLES[batchIdx % QUIZ_BATCH_ANGLES.length];
 

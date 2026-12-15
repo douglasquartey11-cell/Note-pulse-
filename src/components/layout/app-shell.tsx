@@ -10,6 +10,7 @@ import {
   ClipboardCheck,
   Fingerprint,
   FolderKanban,
+  GraduationCap,
   Home,
   Layers,
   LogOut,
@@ -36,6 +37,7 @@ const NAV_ITEMS = [
   { href: "/study", label: "Study", icon: BookOpen },
   { href: "/flashcards", label: "Flashcards", icon: Layers },
   { href: "/quizzes", label: "Quizzes", icon: ClipboardCheck },
+  { href: "/exams", label: "Exam Mode", icon: GraduationCap },
   { href: "/tutor", label: "Ask Tutor", icon: MessageSquareText },
   { href: "/summarize", label: "Study Studio", icon: BookText },
   { href: "/schedule", label: "Schedule", icon: CalendarClock },
@@ -51,6 +53,7 @@ const MOBILE_PRIMARY_TABS = [
 
 const MOBILE_MORE_LINKS = [
   { href: "/quizzes", label: "Quizzes", icon: ClipboardCheck },
+  { href: "/exams", label: "Exam Mode & Mock Exams", icon: GraduationCap },
   { href: "/flashcards", label: "Flashcards", icon: Layers },
   { href: "/summarize", label: "Summaries, Formulas & Definitions", icon: BookText },
   { href: "/schedule", label: "Weekly Schedule", icon: CalendarClock },

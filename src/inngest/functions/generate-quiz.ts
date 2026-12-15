@@ -2,6 +2,7 @@ import { inngest } from "@/inngest/client";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { extractPdfPages } from "@/lib/pdf/extract";
 import { generateQuizFromPages } from "@/lib/ai/claude";
+import { buildAdaptiveQuizGuidance } from "@/lib/exams/readiness";
 
 export interface QuizGenerationEventData {
   jobId: string;
@@ -147,6 +148,46 @@ export const generateQuizJob = inngest.createFunction(
         }));
       }
 
+      // Adaptive Quizzing: analyze recent quiz attempt accuracy per page
+      let adaptiveGuidance: string | null = null;
+      if (priorQuizIds.length > 0) {
+        const [{ data: priorAttempts }, { data: priorQMeta }] = await Promise.all([
+          admin
+            .from("quiz_attempts")
+            .select("answers")
+            .eq("user_id", userId)
+            .in("quiz_id", priorQuizIds)
+            .order("completed_at", { ascending: false })
+            .limit(8),
+          admin
+            .from("quiz_questions")
+            .select("id, question, source_page")
+            .eq("user_id", userId)
+            .in("quiz_id", priorQuizIds)
+            .limit(150),
+        ]);
+
+        const metaMap = new Map(
+          ((priorQMeta as Array<{ id: string; question: string; source_page: number }> | null) ?? []).map(
+            (m) => [m.id, m]
+          )
+        );
+        const stats: Array<{ source_page: number; question: string; is_correct: boolean }> = [];
+        for (const att of (priorAttempts as Array<{ answers?: Array<{ question_id: string; is_correct: boolean }> }> | null) ?? []) {
+          for (const ans of att.answers ?? []) {
+            const meta = metaMap.get(ans.question_id);
+            if (meta) {
+              stats.push({
+                source_page: meta.source_page,
+                question: meta.question,
+                is_correct: Boolean(ans.is_correct),
+              });
+            }
+          }
+        }
+        adaptiveGuidance = buildAdaptiveQuizGuidance(stats);
+      }
+
       return await generateQuizFromPages({
         courseTitle: extracted.courseTitle,
         fileName: extracted.fileName,
@@ -154,6 +195,7 @@ export const generateQuizJob = inngest.createFunction(
         pages: extracted.pages,
         questionCount,
         existingQuestions,
+        adaptiveGuidance,
         onBatchProgress: async (completed, target) => {
           const pct = Math.min(85, 55 + Math.round((completed / target) * 30));
           await admin
