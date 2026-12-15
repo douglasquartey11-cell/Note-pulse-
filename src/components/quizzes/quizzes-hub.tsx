@@ -76,6 +76,10 @@ export function QuizzesHub({
     setQuizzes(initialQuizzes);
   }, [initialQuizzes]);
 
+  useEffect(() => {
+    setJobs(initialJobs);
+  }, [initialJobs]);
+
   const activeJobs = useMemo(
     () =>
       jobs.filter(
@@ -84,10 +88,10 @@ export function QuizzesHub({
     [jobs]
   );
 
-  const latestFailedJob = useMemo(
-    () => jobs.find((j) => j.job_type === "quiz" && j.status === "failed"),
-    [jobs]
-  );
+  const latestFailedJob = useMemo(() => {
+    const latestQuizJob = jobs.find((j) => j.job_type === "quiz");
+    return latestQuizJob?.status === "failed" ? latestQuizJob : undefined;
+  }, [jobs]);
 
   useEffect(() => {
     if (activeJobs.length > 0) {
