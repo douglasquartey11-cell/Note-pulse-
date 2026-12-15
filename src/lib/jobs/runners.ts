@@ -294,7 +294,7 @@ export async function runQuizPipelineLocal(
       questionCount,
       existingQuestions,
       onBatchProgress: async (completed, target) => {
-        const pct = Math.min(82, 35 + Math.round((completed / target) * 45));
+        const pct = Math.min(85, 55 + Math.round((completed / target) * 30));
         await admin
           .from("generation_jobs")
           .update({

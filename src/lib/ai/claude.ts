@@ -240,6 +240,7 @@ async function callConfiguredModel({
   maxOutputTokens = 4096,
   geminiModelOverride,
   thinkingLevel = "low",
+  timeoutMs = 24_000,
 }: {
   systemPrompt: string;
   userPrompt: string;
@@ -248,6 +249,7 @@ async function callConfiguredModel({
   maxOutputTokens?: number;
   geminiModelOverride?: string;
   thinkingLevel?: "minimal" | "low" | "medium" | "high" | "xhigh";
+  timeoutMs?: number;
 }): Promise<{ text: string; modelUsed: string }> {
   const provider = getAiProvider();
 
@@ -302,7 +304,7 @@ async function callConfiguredModel({
         },
         {
           maxRetries: 0,
-          timeout: 48_000,
+          timeout: timeoutMs,
         }
       );
     };
@@ -462,6 +464,7 @@ export async function generateQuizFromPages({
   modelUsed: string;
   attempts: number;
 }> {
+  const startedAt = Date.now();
   const desiredCount = Math.min(Math.max(questionCount, 4), 30);
   const fullWrappedNotes = formatPagesForPrompt(pages);
   const schema = buildQuizBatchSchema(pageCount);
@@ -475,8 +478,8 @@ export async function generateQuizFromPages({
   // Track both previously generated quiz questions for this lecture AND newly collected ones
   const seenFingerprints: QuizQuestionFingerprint[] = [...existingQuestions];
 
-  const formatExclusionList = () =>
-    seenFingerprints.map((item) => {
+  const formatExclusionList = (items: QuizQuestionFingerprint[]) =>
+    items.map((item) => {
       const pageTag = item.sourcePage ? `[Page ${item.sourcePage}] ` : "";
       const ansTag = item.correctAnswer
         ? ` (Already tested answer: ${item.correctAnswer.slice(0, 80)})`
@@ -484,7 +487,7 @@ export async function generateQuizFromPages({
       return `${pageTag}${item.question}${ansTag}`;
     });
 
-  // Split large quizzes (e.g. 30 questions) into reliable <=10-question batches
+  // Split large quizzes (e.g. 30 questions) into <=10-question batches
   const batchSizes: number[] = [];
   let remaining = desiredCount;
   while (remaining > 0) {
@@ -501,15 +504,18 @@ export async function generateQuizFromPages({
     }
   }
 
-  // Assign each batch a distinct slice of slides/pages + distinct cognitive angle
+  // Assign each batch a non-overlapping slide/page range + distinct cognitive angle so all
+  // batches can run concurrently (~10-16s total instead of 50-70s sequentially!).
   const pagePartitions = partitionPagesForBatches(pages, batchSizes.length);
+  const initialExcluded = formatExclusionList(seenFingerprints);
+  let completedBatches = 0;
 
-  const runBatch = async (
+  const generateSingleBatch = async (
     batchTarget: number,
     batchNotes: string,
     focusRange: string,
     angleHint: string,
-    allowTitleUpdate: boolean
+    excluded: string[]
   ) => {
     const baseUserPrompt = buildQuizUserPrompt({
       courseTitle,
@@ -517,7 +523,7 @@ export async function generateQuizFromPages({
       pageCount,
       questionCount: batchTarget,
       wrappedNotes: batchNotes,
-      excludeQuestions: formatExclusionList(),
+      excludeQuestions: excluded,
       focusRange,
       angleHint,
     });
@@ -532,14 +538,61 @@ export async function generateQuizFromPages({
           correctionFeedback,
           responseSchema: QUIZ_RESPONSE_JSON_SCHEMA,
           maxOutputTokens: 8192,
+          thinkingLevel: "minimal",
+          timeoutMs: 22_000,
         });
         lastModelUsed = modelUsed;
         return text;
       },
     });
 
+    completedBatches += 1;
+    const approxCompleted = Math.min(
+      desiredCount,
+      Math.round((completedBatches / batchSizes.length) * desiredCount)
+    );
+    await onBatchProgress?.(approxCompleted, desiredCount);
+    return result;
+  };
+
+  // Run all partitioned batches in parallel with a +1 buffer when multi-batching so minor
+  // dedupe drops still hit the requested count on the very first wave.
+  const settledBatches = await Promise.allSettled(
+    batchSizes.map((batchTarget, batchIdx) => {
+      const partition = pagePartitions[batchIdx];
+      const hasDisjointSlice = partition.pages.length < pages.length;
+      const batchNotes = hasDisjointSlice
+        ? formatPagesForPrompt(partition.pages)
+        : fullWrappedNotes;
+      const requestTarget =
+        batchSizes.length > 1
+          ? Math.min(batchTarget + 1, MAX_QUIZ_QUESTIONS_PER_BATCH)
+          : batchTarget;
+      const focusRange = hasDisjointSlice
+        ? `Write all ${requestTarget} questions strictly from pages/slides ${partition.startPage}–${partition.endPage}, spreading across different pages in this range.`
+        : `Spread all ${requestTarget} questions evenly across pages/slides 1–${pageCount} (Batch ${batchIdx + 1} of ${batchSizes.length} — focus ONLY on your assigned angle below so you never overlap other batches).`;
+      const angleHint =
+        QUIZ_BATCH_ANGLES[batchIdx % QUIZ_BATCH_ANGLES.length];
+
+      return generateSingleBatch(
+        requestTarget,
+        batchNotes,
+        focusRange,
+        angleHint,
+        initialExcluded
+      );
+    })
+  );
+
+  let firstBatchError: unknown = null;
+  settledBatches.forEach((outcome, batchIdx) => {
+    if (outcome.status === "rejected") {
+      if (!firstBatchError) firstBatchError = outcome.reason;
+      return;
+    }
+    const result = outcome.value;
     totalAttempts += result.attempts;
-    if (allowTitleUpdate && result.data.title) {
+    if (batchIdx === 0 && result.data.title) {
       quizTitle = result.data.title;
     }
 
@@ -556,49 +609,42 @@ export async function generateQuizFromPages({
       collected.push(q);
       if (collected.length >= desiredCount) break;
     }
+  });
 
-    await onBatchProgress?.(collected.length, desiredCount);
-  };
-
-  for (let batchIdx = 0; batchIdx < batchSizes.length; batchIdx++) {
-    const batchTarget = batchSizes[batchIdx];
-    const partition = pagePartitions[batchIdx];
-    const batchNotes =
-      partition.pages.length < pages.length
-        ? formatPagesForPrompt(partition.pages)
-        : fullWrappedNotes;
-    const focusRange =
-      partition.pages.length < pages.length
-        ? `Write all ${batchTarget} questions strictly from pages/slides ${partition.startPage}–${partition.endPage}, spreading across different pages in this range.`
-        : `Spread all ${batchTarget} questions evenly across pages/slides 1–${pageCount}.`;
-    const angleHint =
-      QUIZ_BATCH_ANGLES[batchIdx % QUIZ_BATCH_ANGLES.length];
-
-    await runBatch(
-      batchTarget,
-      batchNotes,
-      focusRange,
-      angleHint,
-      batchIdx === 0
-    );
-
-    if (collected.length >= desiredCount) break;
-  }
-
-  // Automatic top-up batch if near-duplicate filtering left us short of the requested count
+  // Fast single top-up batch only if needed AND well within Vercel's 60s execution window
   const shortfall = desiredCount - collected.length;
-  if (shortfall >= 3) {
-    const topUpTarget = Math.min(shortfall + 2, MAX_QUIZ_QUESTIONS_PER_BATCH);
-    await runBatch(
-      topUpTarget,
-      fullWrappedNotes,
-      `Fill the remaining ${shortfall} slots with completely fresh concepts from any underrepresented pages/slides in 1–${pageCount}.`,
-      QUIZ_BATCH_ANGLES[3],
-      false
-    );
+  const elapsedMs = Date.now() - startedAt;
+  if (shortfall >= 3 && elapsedMs < 32_000) {
+    try {
+      const topUpTarget = Math.min(shortfall + 2, MAX_QUIZ_QUESTIONS_PER_BATCH);
+      const topUp = await generateSingleBatch(
+        topUpTarget,
+        fullWrappedNotes,
+        `Fill the remaining ${shortfall} slots with completely fresh concepts from any underrepresented pages/slides in 1–${pageCount}.`,
+        QUIZ_BATCH_ANGLES[3],
+        formatExclusionList(seenFingerprints)
+      );
+      totalAttempts += topUp.attempts;
+      for (const q of topUp.data.questions) {
+        const fingerprint: QuizQuestionFingerprint = {
+          question: q.question,
+          correctAnswer: q.options[q.correct_index],
+          sourcePage: q.source_page,
+        };
+        if (isDuplicateQuizQuestion(fingerprint, seenFingerprints)) continue;
+        seenFingerprints.push(fingerprint);
+        collected.push(q);
+        if (collected.length >= desiredCount) break;
+      }
+    } catch {
+      // Keep the already-collected unique questions if top-up fails
+    }
   }
 
   if (collected.length < 3) {
+    if (firstBatchError instanceof Error) {
+      throw firstBatchError;
+    }
     throw new Error(
       "Could not generate enough unique quiz questions from this lecture. Most testable concepts from this file may already appear in your previous quizzes."
     );
@@ -670,6 +716,7 @@ export async function generateDocumentSummaryFromPages({
         geminiModelOverride:
           provider === "gemini" ? getGeminiSummaryModel() : undefined,
         thinkingLevel: depth === "deep_dive" ? "medium" : "low",
+        timeoutMs: 48_000,
       });
       lastModelUsed = modelUsed;
       return text;

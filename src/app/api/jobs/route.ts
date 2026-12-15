@@ -1,7 +1,16 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getDailyGenerationLimit } from "@/lib/env";
+
+const STALE_JOB_MS = 95_000;
+const ACTIVE_JOB_STATUSES = new Set([
+  "queued",
+  "extracting",
+  "generating",
+  "validating",
+]);
 
 const uuidSchema = z.string().uuid();
 
@@ -56,9 +65,52 @@ export async function GET(request: NextRequest) {
   }
 
   const used = usageRes.data?.generation_count ?? 0;
+  const jobs = jobsRes.data ?? [];
+
+  // Recover any background job killed silently by a serverless timeout so UI never spins forever
+  const nowMs = Date.now();
+  const staleIds = jobs
+    .filter((job) => {
+      if (!ACTIVE_JOB_STATUSES.has(job.status)) return false;
+      const refTime = new Date(
+        job.started_at || job.created_at
+      ).getTime();
+      return Number.isFinite(refTime) && nowMs - refTime > STALE_JOB_MS;
+    })
+    .map((job) => job.id);
+
+  if (staleIds.length > 0) {
+    try {
+      const admin = createAdminClient();
+      const completedAt = new Date(nowMs).toISOString();
+      await admin
+        .from("generation_jobs")
+        .update({
+          status: "failed",
+          stage_message: "Generation timed out",
+          error_message:
+            "Generation timed out before finishing. Please try again.",
+          completed_at: completedAt,
+        })
+        .eq("user_id", user.id)
+        .in("id", staleIds);
+
+      for (const job of jobs) {
+        if (staleIds.includes(job.id)) {
+          job.status = "failed";
+          job.stage_message = "Generation timed out";
+          job.error_message =
+            "Generation timed out before finishing. Please try again.";
+          job.completed_at = completedAt;
+        }
+      }
+    } catch {
+      // Non-fatal: return jobs as-is
+    }
+  }
 
   return NextResponse.json({
-    jobs: jobsRes.data ?? [],
+    jobs,
     quota: {
       used,
       remaining: Math.max(dailyLimit - used, 0),
