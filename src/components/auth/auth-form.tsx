@@ -427,6 +427,47 @@ export function AuthForm({
             )}
           </div>
 
+          {isSignUp && (
+            <div>
+              <label htmlFor="confirmPassword" className="sr-only">
+                Confirm password
+              </label>
+              <div className="auth-field-row flex items-center gap-3.5 pb-2.5">
+                <Lock
+                  className="h-4.5 w-4.5 shrink-0 text-[#070141] opacity-80"
+                  aria-hidden="true"
+                />
+                <input
+                  id="confirmPassword"
+                  name="confirmPassword"
+                  type={showPassword ? "text" : "password"}
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  enterKeyHint="done"
+                  aria-invalid={
+                    state.fieldErrors?.confirmPassword ? "true" : "false"
+                  }
+                  aria-describedby={
+                    state.fieldErrors?.confirmPassword
+                      ? "confirm-password-error"
+                      : undefined
+                  }
+                  placeholder="Confirm password"
+                  className="auth-line-input w-full border-0 p-0 text-[15px] focus:outline-none"
+                />
+              </div>
+              {state.fieldErrors?.confirmPassword && (
+                <p
+                  id="confirm-password-error"
+                  className="mt-1.5 text-xs text-red-700"
+                >
+                  {state.fieldErrors.confirmPassword}
+                </p>
+              )}
+            </div>
+          )}
+
           {/* Remember Me & Forgot Password? Row */}
           {!isSignUp && (
             <div className="flex items-center justify-between pt-1 text-[13px]">

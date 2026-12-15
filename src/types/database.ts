@@ -14,12 +14,29 @@ export const DEFAULT_WEEKLY_AVAILABILITY: WeeklyAvailabilityMinutes = {
   sun: 60,
 };
 
+export type StudyLevel = "university" | "high_school" | "self_learning";
+export type TeachingMode = "professor" | "beginner" | "exam" | "buddy" | "socratic";
+export type DocumentKind = "lecture" | "past_paper" | "notes";
+
+export interface NotificationPreferences {
+  due_cards: boolean;
+  exam_reminders: boolean;
+  streak_reminders: boolean;
+  progress_updates: boolean;
+}
+
 export interface Profile {
   id: string;
   email: string | null;
   full_name: string | null;
   weekly_availability_minutes: WeeklyAvailabilityMinutes;
   daily_new_card_limit: number;
+  study_level?: StudyLevel | null;
+  subjects?: string[];
+  daily_study_minutes?: number;
+  preferred_teaching_mode?: TeachingMode;
+  notification_preferences?: NotificationPreferences;
+  onboarding_completed_at?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -47,6 +64,8 @@ export interface StudyDocument {
   page_count: number | null;
   status: DocumentStatus;
   error_message: string | null;
+  module_label?: string | null;
+  document_kind?: DocumentKind;
   created_at: string;
   updated_at: string;
 }

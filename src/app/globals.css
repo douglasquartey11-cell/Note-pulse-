@@ -1019,3 +1019,11 @@ textarea::placeholder {
 .notepulse-wordmark-tagline-dark {
   color: rgba(236, 243, 255, 0.85);
 }
+
+/* Mobile bottom navigation bar — native app feel with safe-area bottom inset */
+.mobile-bottom-nav {
+  background: light-dark(rgba(255, 255, 255, 0.96), rgba(9, 4, 48, 0.96));
+  border-top: 1px solid light-dark(rgba(7, 1, 65, 0.1), rgba(124, 192, 255, 0.18));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  box-shadow: 0 -8px 24px -12px light-dark(rgba(7, 1, 65, 0.12), rgba(0, 0, 12, 0.65));
+}

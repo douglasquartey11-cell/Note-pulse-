@@ -35,7 +35,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const { courseId, fileSizeBytes } = parsed.data;
+  const { courseId, fileSizeBytes, moduleLabel, documentKind } = parsed.data;
   const safeFileName = sanitizeLectureFileName(parsed.data.fileName);
   const ext = getLectureExtension(safeFileName) ?? ".pdf";
   const contentType = getCanonicalContentType(ext);
@@ -100,6 +100,18 @@ export async function POST(request: Request) {
       },
       { status: isCheckLimit ? 400 : 500 }
     );
+  }
+
+  // Persist optional week/module organization if migration 0006 has been applied
+  if (moduleLabel || documentKind) {
+    await supabase
+      .from("documents")
+      .update({
+        ...(moduleLabel ? { module_label: moduleLabel } : {}),
+        ...(documentKind ? { document_kind: documentKind } : {}),
+      })
+      .eq("id", documentId)
+      .eq("user_id", user.id);
   }
 
   // Create direct-to-Supabase-Storage signed upload URL scoped by user's RLS session

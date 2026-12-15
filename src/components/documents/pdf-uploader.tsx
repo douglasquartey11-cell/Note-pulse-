@@ -1,9 +1,11 @@
 "use client";
 
 import { useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
+  ArrowRight,
   CheckCircle2,
   FileUp,
   Loader2,
@@ -30,10 +32,47 @@ type UploadStage =
   | { state: "success"; message: string }
   | { state: "error"; message: string };
 
+const MODULE_OPTIONS = [
+  "Week 1",
+  "Week 2",
+  "Week 3",
+  "Week 4",
+  "Week 5",
+  "Week 6",
+  "Week 7",
+  "Week 8",
+  "Week 9",
+  "Week 10",
+  "Week 11",
+  "Week 12",
+  "Exam / Past Papers",
+  "General",
+] as const;
+
+type DifficultyLevel = "easy" | "medium" | "hard" | "university";
+
+interface UploadedSummaryState {
+  documentId: string;
+  fileName: string;
+  pageCount: number;
+  isSlides: boolean;
+  moduleLabel: string;
+  estimatedMinutes: number;
+}
+
 export function PdfUploader({ courseId }: PdfUploaderProps) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [moduleLabel, setModuleLabel] = useState<string>("Week 1");
+  const [uploadedDoc, setUploadedDoc] = useState<UploadedSummaryState | null>(
+    null
+  );
+  const [genFlashcards, setGenFlashcards] = useState(true);
+  const [genQuiz, setGenQuiz] = useState(true);
+  const [difficulty, setDifficulty] = useState<DifficultyLevel>("university");
+  const [launchingJobs, setLaunchingJobs] = useState(false);
+  const [launchNotice, setLaunchNotice] = useState<string | null>(null);
   const [status, setStatus] = useState<UploadStage>({ state: "idle" });
 
   const handleFile = async (file: File) => {
@@ -103,6 +142,9 @@ export function PdfUploader({ courseId }: PdfUploaderProps) {
           fileName: file.name,
           fileSizeBytes: file.size,
           mimeType: file.type || canonicalMime,
+          moduleLabel,
+          documentKind:
+            moduleLabel === "Exam / Past Papers" ? "past_paper" : "lecture",
         }),
       });
 
@@ -172,13 +214,23 @@ export function PdfUploader({ courseId }: PdfUploaderProps) {
 
       const unitSingular = isSlides ? "slide" : "page";
       const unitPlural = isSlides ? "slides" : "pages";
+      const pageCount = confirmJson.document.page_count;
 
       setStatus({
         state: "success",
-        message: `Uploaded "${confirmJson.document.file_name}" (${confirmJson.document.page_count} ${
-          confirmJson.document.page_count === 1 ? unitSingular : unitPlural
+        message: `Uploaded "${confirmJson.document.file_name}" (${pageCount} ${
+          pageCount === 1 ? unitSingular : unitPlural
         }).`,
       });
+      setUploadedDoc({
+        documentId: initJson.documentId,
+        fileName: confirmJson.document.file_name,
+        pageCount,
+        isSlides,
+        moduleLabel,
+        estimatedMinutes: Math.max(10, Math.round(pageCount * 1.4)),
+      });
+      setLaunchNotice(null);
 
       if (inputRef.current) {
         inputRef.current.value = "";
@@ -194,11 +246,64 @@ export function PdfUploader({ courseId }: PdfUploaderProps) {
     }
   };
 
+  const handleGenerateSelected = async () => {
+    if (!uploadedDoc) return;
+    if (!genFlashcards && !genQuiz) {
+      setLaunchNotice("Select at least Flashcards or Smart Quiz to generate.");
+      return;
+    }
+
+    setLaunchingJobs(true);
+    setLaunchNotice(null);
+    const launched: string[] = [];
+
+    try {
+      if (genFlashcards) {
+        const cardCount =
+          difficulty === "easy" ? 12 : difficulty === "medium" ? 18 : 24;
+        const res = await fetch("/api/jobs/flashcards", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            documentId: uploadedDoc.documentId,
+            targetCount: cardCount,
+          }),
+        });
+        if (res.ok) launched.push("Flashcards");
+      }
+
+      if (genQuiz) {
+        const qCount =
+          difficulty === "easy" ? 10 : difficulty === "medium" ? 20 : 30;
+        const res = await fetch("/api/jobs/quizzes", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            documentId: uploadedDoc.documentId,
+            questionCount: qCount,
+          }),
+        });
+        if (res.ok) launched.push("Smart Quiz");
+      }
+
+      setLaunchNotice(
+        launched.length > 0
+          ? `Started generating: ${launched.join(" & ")} (${difficulty} level). Track live progress below.`
+          : "Could not start generation right now — you can also trigger generation from the lecture list below."
+      );
+      router.refresh();
+    } catch {
+      setLaunchNotice("Could not start generation. Try triggering from the lecture list below.");
+    } finally {
+      setLaunchingJobs(false);
+    }
+  };
+
   const isBusy = status.state === "working";
 
   return (
     <section aria-labelledby="upload-heading" className="panel">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 id="upload-heading" className="type-h3">
             Upload lecture notes (PDF, PPT, PPTX)
@@ -207,6 +312,25 @@ export function PdfUploader({ courseId }: PdfUploaderProps) {
             Direct private upload to Supabase Storage · Max 100 MB and{" "}
             {MAX_PDF_PAGES} pages/slides
           </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <label htmlFor="upload-module-select" className="type-badge text-[#46507a]">
+            Module / Week
+          </label>
+          <select
+            id="upload-module-select"
+            value={moduleLabel}
+            disabled={isBusy}
+            onChange={(e) => setModuleLabel(e.target.value)}
+            className="h-9 rounded-[8px] border border-[#c4d0ee] bg-white px-2.5 text-xs font-medium text-[#070141] focus:border-[#0a6de4] focus:outline-none"
+          >
+            {MODULE_OPTIONS.map((opt) => (
+              <option key={opt} value={opt}>
+                {opt}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 
@@ -287,21 +411,124 @@ export function PdfUploader({ courseId }: PdfUploaderProps) {
         <div
           role="alert"
           aria-live="assertive"
-          className="mt-4 flex items-start gap-2.5 rounded-[8px] border border-red-200 bg-red-50 p-3.5 text-sm text-red-800"
+          className="mt-4 space-y-2 rounded-[10px] border border-red-200 bg-red-50 p-4 text-sm text-red-900"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{status.message}</span>
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
+            <div>
+              <p className="font-semibold">We couldn&apos;t process this file.</p>
+              <p className="mt-0.5 text-xs text-red-800">{status.message}</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2 pl-6">
+            <button
+              type="button"
+              onClick={() => {
+                setStatus({ state: "idle" });
+                inputRef.current?.click();
+              }}
+              className="type-badge cursor-pointer rounded-[8px] border border-red-300 bg-white px-3 py-1.5 text-red-800 hover:bg-red-100"
+            >
+              Upload another file
+            </button>
+          </div>
         </div>
       )}
 
-      {status.state === "success" && (
+      {status.state === "success" && uploadedDoc && (
         <div
           role="status"
           aria-live="polite"
-          className="mt-4 flex items-start gap-2.5 rounded-[8px] border border-emerald-200 bg-emerald-50 p-3.5 text-sm text-emerald-800"
+          className="mt-4 space-y-4 rounded-[12px] border border-[#c4d0ee] bg-[#f8faff] p-4 sm:p-5"
         >
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{status.message}</span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-emerald-800">
+              <CheckCircle2 className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
+              <span className="type-nav font-semibold">{status.message}</span>
+            </div>
+            <span className="type-badge rounded-full bg-[#0a6de4]/12 px-2.5 py-0.5 text-[#1259cd]">
+              {uploadedDoc.moduleLabel} · ~{uploadedDoc.estimatedMinutes} min study
+            </span>
+          </div>
+
+          <div className="space-y-3 border-t border-[#e4eaf7] pt-3.5">
+            <p className="type-nav font-semibold text-[#070141]">
+              What would you like NotePulse to generate?
+            </p>
+
+            <div className="grid gap-2 sm:grid-cols-3">
+              <label className="flex cursor-pointer items-center gap-2.5 rounded-[8px] border border-[#d8e0f5] bg-white px-3 py-2.5 text-sm text-[#070141]">
+                <input
+                  type="checkbox"
+                  checked={genFlashcards}
+                  onChange={(e) => setGenFlashcards(e.target.checked)}
+                  className="h-4 w-4 rounded accent-[#0a6de4]"
+                />
+                <span>Flashcards</span>
+              </label>
+              <label className="flex cursor-pointer items-center gap-2.5 rounded-[8px] border border-[#d8e0f5] bg-white px-3 py-2.5 text-sm text-[#070141]">
+                <input
+                  type="checkbox"
+                  checked={genQuiz}
+                  onChange={(e) => setGenQuiz(e.target.checked)}
+                  className="h-4 w-4 rounded accent-[#0a6de4]"
+                />
+                <span>Smart Quiz</span>
+              </label>
+              <Link
+                href="/summarize"
+                className="flex items-center justify-between rounded-[8px] border border-[#d8e0f5] bg-white px-3 py-2.5 text-sm font-medium text-[#1259cd] hover:border-[#0a6de4]"
+              >
+                <span>Summary &amp; PDF</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="type-badge mr-1 text-[#46507a]">Difficulty:</span>
+                {(
+                  [
+                    ["easy", "Easy"],
+                    ["medium", "Medium"],
+                    ["hard", "Hard"],
+                    ["university", "University"],
+                  ] as const
+                ).map(([val, label]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => setDifficulty(val)}
+                    className={`type-badge cursor-pointer rounded-full px-2.5 py-1 transition ${
+                      difficulty === val
+                        ? "bg-[#1259cd] text-white"
+                        : "bg-white text-[#46507a] hover:text-[#070141]"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                disabled={launchingJobs}
+                onClick={() => void handleGenerateSelected()}
+                className="btn-primary !h-10 cursor-pointer !px-4 !text-sm"
+              >
+                {launchingJobs && (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                )}
+                Generate selected
+              </button>
+            </div>
+
+            {launchNotice && (
+              <p className="type-badge !font-normal text-[#1259cd]">
+                {launchNotice}
+              </p>
+            )}
+          </div>
         </div>
       )}
     </section>

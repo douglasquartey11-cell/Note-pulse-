@@ -4,20 +4,23 @@ import {
   ArrowRight,
   BarChart3,
   Calendar,
+  CheckCircle2,
   Clock,
   FileText,
   FileUp,
   Flame,
+  GraduationCap,
+  Layers,
   Target,
   Trophy,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getDailyGenerationLimit, isSupabaseConfigured } from "@/lib/env";
 import { GreetingBanner } from "@/components/dashboard/greeting-banner";
+import { WhatToStudyButton } from "@/components/dashboard/what-to-study-button";
 import {
   computeQuizAverage,
   computeStudyStreak,
-  computeWeakestTopics,
   computeWeeklyReviewsChart,
   findNextExam,
   mapLectureStatus,
@@ -28,6 +31,11 @@ import {
   type DashboardQuizAttemptRow,
   type DashboardReviewLogRow,
 } from "@/lib/dashboard/analytics";
+import {
+  buildDailyStudyPlan,
+  computeStudyRecommendation,
+  computeTopicMasterySplit,
+} from "@/lib/dashboard/coach";
 
 export const metadata: Metadata = {
   title: "Today's revision",
@@ -63,6 +71,7 @@ export default async function DashboardPage() {
   let quizAttempts: DashboardQuizAttemptRow[] = [];
   let lectures: LectureRowView[] = [];
   let totalCards = 0;
+  let quizCount = 0;
   let usedToday = 0;
   let displayName = "Student";
 
@@ -82,6 +91,7 @@ export default async function DashboardPage() {
         attemptsRes,
         jobsRes,
         usageRes,
+        quizzesRes,
       ] = await Promise.all([
         supabase
           .from("profiles")
@@ -130,7 +140,13 @@ export default async function DashboardPage() {
           .eq("user_id", user.id)
           .eq("usage_date", todayUtc)
           .maybeSingle(),
+        supabase
+          .from("quizzes")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", user.id),
       ]);
+
+      quizCount = quizzesRes.count ?? 0;
 
       displayName =
         profileRes.data?.full_name ||
@@ -223,10 +239,27 @@ export default async function DashboardPage() {
   );
   const totalReviewsThisWeek = weeklyBars.reduce((sum, b) => sum + b.count, 0);
   const maxBarCount = Math.max(1, ...weeklyBars.map((b) => b.count));
-  const weakestTopics = computeWeakestTopics({
+  const masterySplit = computeTopicMasterySplit({
     courses,
     reviewLogs,
     quizAttempts,
+    now,
+  });
+  const recommendation = computeStudyRecommendation({
+    courses,
+    dueCards,
+    weakTopics: masterySplit.weakTopics,
+    nextExam,
+    totalCards,
+    hasQuizzes: quizCount > 0,
+  });
+  const dailyPlan = buildDailyStudyPlan({
+    dueCardsCount: dueSummary.totalDue,
+    weakTopics: masterySplit.weakTopics,
+    focusCourseId: dueSummary.focusCourseId,
+    focusCourseLabel: dueSummary.focusCourseLabel,
+    totalCards,
+    hasQuizzes: quizCount > 0,
   });
   const remainingQuota = Math.max(dailyLimit - usedToday, 0);
 
@@ -239,18 +272,21 @@ export default async function DashboardPage() {
       <header className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="type-h2">Today&apos;s revision</h1>
-          <p className="type-body mt-1.5 text-[#46507a]">
-            Real-time overview of your due cards, weekly reviews, and lecture notes.
+          <p className="type-body mt-1 text-sm text-[#46507a]">
+            Your study plan, mastery breakdown, and upcoming exams in one place.
           </p>
         </div>
 
-        <Link href="/courses" className="btn-primary shrink-0">
-          <FileUp className="h-4 w-4" aria-hidden="true" />
-          Upload notes
-        </Link>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <WhatToStudyButton recommendation={recommendation} />
+          <Link href="/courses" className="btn-primary shrink-0">
+            <FileUp className="h-4 w-4" aria-hidden="true" />
+            Upload notes
+          </Link>
+        </div>
       </header>
 
-      {/* Row 1: Focal Hero Due Card (with solid 8px 8px 0 highlight shadow) + Progress Panel */}
+      {/* Row 1: Today's Study Plan Hero Card + Progress Overview */}
       <div className="grid gap-5 lg:grid-cols-12">
         <section
           aria-labelledby="due-focus-heading"
@@ -258,24 +294,24 @@ export default async function DashboardPage() {
         >
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="type-badge inline-flex items-center gap-1.5 rounded-full bg-[#070141] px-3 py-1 text-[#7cc0ff]">
-                {dueSummary.totalDue > 0 ? "Focus queue" : "All caught up"}
+              <span className="type-badge inline-flex items-center gap-1.5 rounded-full bg-[#070141] px-3 py-1 uppercase tracking-wide text-[#7cc0ff]">
+                Today&apos;s plan
               </span>
-              {dueSummary.totalDue > 0 && (
+              {dailyPlan.estimatedMinutes > 0 && (
                 <span className="type-badge inline-flex items-center gap-1 text-[#edf1fb]">
                   <Clock className="h-3.5 w-3.5 text-[#7cc0ff]" aria-hidden="true" />
-                  ~{dueSummary.estimatedMinutes} min estimated
+                  ~{dailyPlan.estimatedMinutes} min estimated
                 </span>
               )}
             </div>
 
-            <div className="mt-5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <div className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <h2
                 id="due-focus-heading"
                 className="font-bold tracking-tight text-white"
                 style={{
                   fontFamily: "var(--font-heading)",
-                  fontSize: "clamp(2.75rem, 5vw, 4rem)",
+                  fontSize: "clamp(2.5rem, 4.8vw, 3.75rem)",
                   lineHeight: 1.05,
                 }}
               >
@@ -285,49 +321,49 @@ export default async function DashboardPage() {
                 className="font-semibold text-[#7cc0ff]"
                 style={{
                   fontFamily: "var(--font-heading)",
-                  fontSize: "clamp(1.25rem, 2vw, 1.625rem)",
+                  fontSize: "clamp(1.15rem, 2vw, 1.5rem)",
                   lineHeight: 1.3,
                 }}
               >
-                {dueSummary.totalDue === 1 ? "card due today" : "cards due today"}
+                {dueSummary.totalDue === 1 ? "flashcard due today" : "flashcards due today"}
               </span>
             </div>
 
-            <p className="type-body mt-2.5 text-[#d5e2ff]">
-              {dueSummary.totalDue > 0 ? (
-                <>
-                  Course:{" "}
-                  <strong className="font-semibold text-white">
-                    {dueSummary.focusCourseLabel}
-                  </strong>
-                </>
-              ) : totalCards > 0 ? (
-                "Every flashcard is scheduled ahead. Review your weekly plan or take a practice quiz."
-              ) : (
-                "Upload your first lecture PDF inside a course to generate flashcards and begin reviewing."
-              )}
-            </p>
+            {/* Structured Today's Plan Breakdown */}
+            <div className="mt-4 grid gap-2.5 sm:grid-cols-3">
+              <div className="rounded-[10px] border border-white/15 bg-[#070141]/40 px-3.5 py-2.5">
+                <p className="type-badge text-[#7cc0ff]">Review</p>
+                <p className="type-nav mt-0.5 font-semibold text-white">
+                  {dailyPlan.reviewCardsCount}{" "}
+                  {dailyPlan.reviewCardsCount === 1 ? "flashcard" : "flashcards"}
+                </p>
+              </div>
+              <div className="rounded-[10px] border border-white/15 bg-[#070141]/40 px-3.5 py-2.5">
+                <p className="type-badge text-[#7cc0ff]">Practice</p>
+                <p className="type-nav mt-0.5 font-semibold text-white">
+                  {dailyPlan.practiceQuestionsCount > 0
+                    ? `${dailyPlan.practiceQuestionsCount} quiz questions`
+                    : "Generate a quiz"}
+                </p>
+              </div>
+              <div className="rounded-[10px] border border-white/15 bg-[#070141]/40 px-3.5 py-2.5">
+                <p className="type-badge text-[#7cc0ff]">Focus</p>
+                <p className="type-nav mt-0.5 truncate font-semibold text-white">
+                  {totalCards > 0 ? dailyPlan.focusTopicLabel : "Upload first lecture"}
+                </p>
+              </div>
+            </div>
           </div>
 
-          <div className="mt-7 flex flex-wrap gap-3">
-            {dueSummary.totalDue > 0 ? (
-              <Link
-                href={
-                  dueSummary.focusCourseId
-                    ? `/study?courseId=${dueSummary.focusCourseId}`
-                    : "/study"
-                }
-                className="btn-highlight"
-              >
-                Start review
+          <div className="mt-6 flex flex-wrap gap-3">
+            {dueSummary.totalDue > 0 || totalCards > 0 ? (
+              <Link href={dailyPlan.sessionHref} className="btn-highlight">
+                Start Today&apos;s Session
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             ) : (
-              <Link
-                href={totalCards > 0 ? "/schedule" : "/courses"}
-                className="btn-highlight"
-              >
-                {totalCards > 0 ? "View weekly schedule" : "Upload your first lecture"}
+              <Link href="/courses" className="btn-highlight">
+                Upload your first lecture
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             )}
@@ -337,21 +373,42 @@ export default async function DashboardPage() {
             >
               Take a quiz
             </Link>
+            <Link
+              href="/schedule"
+              className="type-nav inline-flex h-11 items-center rounded-[8px] border border-white/25 px-4 text-white transition hover:bg-[#070141]"
+            >
+              Weekly plan
+            </Link>
           </div>
         </section>
 
-        {/* Progress Panel */}
+        {/* Progress Overview Panel */}
         <section
           aria-labelledby="progress-heading"
           className="panel flex flex-col justify-between lg:col-span-4"
         >
           <div>
             <h2 id="progress-heading" className="type-h3">
-              Your progress
+              Study progress
             </h2>
 
             <dl className="mt-4 divide-y divide-[#e7ecf8]">
-              <div className="flex items-center justify-between py-3.5 first:pt-0">
+              <div className="flex items-center justify-between py-3 first:pt-0">
+                <dt className="type-nav flex items-center gap-2 text-[#46507a]">
+                  <GraduationCap
+                    className="h-4 w-4 text-[#1259cd]"
+                    aria-hidden="true"
+                  />
+                  Overall mastery
+                </dt>
+                <dd className="type-h3">
+                  {masterySplit.overallMastery !== null
+                    ? `${masterySplit.overallMastery}%`
+                    : "—"}
+                </dd>
+              </div>
+
+              <div className="flex items-center justify-between py-3">
                 <dt className="type-nav flex items-center gap-2 text-[#46507a]">
                   <Flame
                     className="h-4 w-4 text-[#1259cd]"
@@ -364,20 +421,35 @@ export default async function DashboardPage() {
                 </dd>
               </div>
 
-              <div className="flex items-center justify-between py-3.5">
+              <div className="flex items-center justify-between py-3">
                 <dt className="type-nav flex items-center gap-2 text-[#46507a]">
                   <Trophy
                     className="h-4 w-4 text-[#1259cd]"
                     aria-hidden="true"
                   />
-                  Quiz average
+                  Quiz accuracy
                 </dt>
                 <dd className="type-h3">
                   {quizAverage !== null ? `${quizAverage}%` : "—"}
                 </dd>
               </div>
 
-              <div className="flex items-start justify-between gap-2 py-3.5 last:pb-0">
+              <div className="flex items-center justify-between py-3">
+                <dt className="type-nav flex items-center gap-2 text-[#46507a]">
+                  <Layers
+                    className="h-4 w-4 text-[#1259cd]"
+                    aria-hidden="true"
+                  />
+                  Study time (7d)
+                </dt>
+                <dd className="type-h3">
+                  {masterySplit.weeklyStudyMinutes > 0
+                    ? `${masterySplit.weeklyStudyMinutes} min`
+                    : "0 min"}
+                </dd>
+              </div>
+
+              <div className="flex items-start justify-between gap-2 py-3 last:pb-0">
                 <dt className="type-nav flex items-center gap-2 text-[#46507a]">
                   <Calendar
                     className="h-4 w-4 text-[#1259cd]"
@@ -418,8 +490,106 @@ export default async function DashboardPage() {
         </section>
       </div>
 
-      {/* Row 2: Bar Chart of Reviews This Week + Weakest Topics */}
+      {/* Row 2: Topics You Need to Review + Strong Topics & Weekly Reviews */}
       <div className="grid gap-5 lg:grid-cols-2">
+        <section
+          aria-labelledby="weakest-topics-heading"
+          className="panel flex flex-col justify-between"
+        >
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 id="weakest-topics-heading" className="type-h3">
+                  Topics you need to review
+                </h2>
+                <p className="type-badge mt-1 !font-normal text-[#46507a]">
+                  Detected automatically from your flashcard recall and quiz scores
+                </p>
+              </div>
+              <Target className="h-5 w-5 text-[#1259cd]" aria-hidden="true" />
+            </div>
+
+            {masterySplit.weakTopics.length === 0 ? (
+              <div className="mt-5 rounded-[10px] border border-dashed border-[#c4d0ee] bg-[#f6f8fc] px-5 py-7 text-center">
+                <p className="type-nav text-[#070141]">
+                  {masterySplit.strongTopics.length > 0
+                    ? "No weak topics right now — great mastery!"
+                    : "No study accuracy data yet"}
+                </p>
+                <p className="type-badge mt-1 !font-normal text-[#46507a]">
+                  {masterySplit.strongTopics.length > 0
+                    ? "Keep reviewing due cards to maintain your retention."
+                    : "Complete flashcard reviews or a practice quiz to see which courses need extra focus."}
+                </p>
+              </div>
+            ) : (
+              <ul className="mt-5 space-y-4">
+                {masterySplit.weakTopics.map((topic) => (
+                  <li key={topic.courseId}>
+                    <div className="flex items-center justify-between gap-2">
+                      <Link
+                        href={`/study?courseId=${topic.courseId}&mode=weak`}
+                        className="type-nav truncate text-[#070141] hover:text-[#1259cd] hover:underline"
+                      >
+                        {topic.courseTitle}
+                      </Link>
+                      <span className="type-badge shrink-0 rounded-full bg-[#0a6de4]/15 px-2.5 py-0.5 text-[#070141]">
+                        {topic.percentCorrect}% mastery
+                      </span>
+                    </div>
+                    <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-[#e7ecf8]">
+                      <div
+                        className={`h-full rounded-full ${
+                          topic.percentCorrect < 55
+                            ? "bg-red-500"
+                            : "bg-[#0a6de4]"
+                        }`}
+                        style={{ width: `${Math.max(topic.percentCorrect, 4)}%` }}
+                      />
+                    </div>
+                    <p className="type-badge mt-1 !font-normal text-[#46507a]">
+                      {topic.totalChecks}{" "}
+                      {topic.totalChecks === 1 ? "check" : "checks"} recorded
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {/* Positive Reinforcement: Strong Topics */}
+            {masterySplit.strongTopics.length > 0 && (
+              <div className="mt-6 border-t border-[#e7ecf8] pt-4">
+                <p className="type-badge uppercase tracking-wide text-emerald-700">
+                  You&apos;re doing well
+                </p>
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  {masterySplit.strongTopics.map((topic) => (
+                    <span
+                      key={topic.courseId}
+                      className="type-badge inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-emerald-800"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      {topic.courseTitle} ({topic.percentCorrect}%)
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {masterySplit.weakTopics.length > 0 && (
+            <div className="mt-5 border-t border-[#e7ecf8] pt-4">
+              <Link
+                href={`/study?courseId=${masterySplit.weakTopics[0].courseId}&mode=weak`}
+                className="btn-primary w-full"
+              >
+                Practice weak topics
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </div>
+          )}
+        </section>
+
         <section aria-labelledby="weekly-reviews-heading" className="panel">
           <div className="flex items-center justify-between gap-2">
             <div>
@@ -482,64 +652,6 @@ export default async function DashboardPage() {
               );
             })}
           </div>
-        </section>
-
-        <section aria-labelledby="weakest-topics-heading" className="panel">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 id="weakest-topics-heading" className="type-h3">
-                Weakest topics
-              </h2>
-              <p className="type-badge mt-1 !font-normal text-[#46507a]">
-                Based on your flashcard recall and quiz scores
-              </p>
-            </div>
-            <Target className="h-5 w-5 text-[#1259cd]" aria-hidden="true" />
-          </div>
-
-          {weakestTopics.length === 0 ? (
-            <div className="mt-6 rounded-[10px] border border-dashed border-[#c4d0ee] bg-[#f6f8fc] px-5 py-9 text-center">
-              <p className="type-nav text-[#070141]">
-                No study accuracy data yet
-              </p>
-              <p className="type-badge mt-1 !font-normal text-[#46507a]">
-                Complete flashcard reviews or a practice quiz to see which courses
-                need extra focus.
-              </p>
-            </div>
-          ) : (
-            <ul className="mt-5 space-y-4">
-              {weakestTopics.map((topic) => (
-                <li key={topic.courseId}>
-                  <div className="flex items-center justify-between gap-2">
-                    <Link
-                      href={`/study?courseId=${topic.courseId}`}
-                      className="type-nav truncate text-[#070141] hover:text-[#1259cd] hover:underline"
-                    >
-                      {topic.courseTitle}
-                    </Link>
-                    <span className="type-badge shrink-0 rounded-full bg-[#0a6de4]/15 px-2.5 py-0.5 text-[#070141]">
-                      {topic.percentCorrect}% correct
-                    </span>
-                  </div>
-                  <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-[#e7ecf8]">
-                    <div
-                      className={`h-full rounded-full ${
-                        topic.percentCorrect < 60
-                          ? "bg-[#0a6de4]"
-                          : "bg-[#1259cd]"
-                      }`}
-                      style={{ width: `${Math.max(topic.percentCorrect, 4)}%` }}
-                    />
-                  </div>
-                  <p className="type-badge mt-1 !font-normal text-[#46507a]">
-                    {topic.totalChecks}{" "}
-                    {topic.totalChecks === 1 ? "check" : "checks"} recorded
-                  </p>
-                </li>
-              ))}
-            </ul>
-          )}
         </section>
       </div>
 

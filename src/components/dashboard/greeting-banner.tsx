@@ -33,6 +33,9 @@ export function GreetingBanner({ displayName }: GreetingBannerProps) {
         {salutation},{" "}
         <span className="text-[#1259cd]">{displayName}</span>
       </p>
+      <p className="type-body mt-1.5 text-[#46507a]">
+        Here&apos;s what you should focus on today.
+      </p>
     </div>
   );
 }

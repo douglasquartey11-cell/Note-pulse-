@@ -6,18 +6,29 @@ export const signInSchema = z.object({
   next: z.string().optional(),
 });
 
-export const signUpSchema = z.object({
-  fullName: z
-    .string()
-    .trim()
-    .min(1, "Enter your name.")
-    .max(80, "Name must be 80 characters or fewer."),
-  email: z.string().trim().email("Enter a valid email address."),
-  password: z
-    .string()
-    .min(8, "Password must be at least 8 characters long.")
-    .max(128, "Password must be 128 characters or fewer."),
-});
+export const signUpSchema = z
+  .object({
+    fullName: z
+      .string()
+      .trim()
+      .min(1, "Enter your name.")
+      .max(80, "Name must be 80 characters or fewer."),
+    email: z.string().trim().email("Enter a valid email address."),
+    password: z
+      .string()
+      .min(8, "Password must be at least 8 characters long.")
+      .max(128, "Password must be 128 characters or fewer."),
+    confirmPassword: z.string().optional(),
+  })
+  .refine(
+    (data) =>
+      data.confirmPassword === undefined ||
+      data.confirmPassword === data.password,
+    {
+      path: ["confirmPassword"],
+      message: "Passwords do not match.",
+    }
+  );
 
 const PROTECTED_PREFIXES = [
   "/dashboard",
@@ -28,6 +39,7 @@ const PROTECTED_PREFIXES = [
   "/summarize",
   "/schedule",
   "/security",
+  "/onboarding",
 ];
 
 const AUTH_ROUTES = ["/login", "/signup"];

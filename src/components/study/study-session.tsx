@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -83,6 +83,8 @@ export function StudySession({
   const [exportingImage, setExportingImage] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastFeedback, setLastFeedback] = useState<string | null>(null);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const [stats, setStats] = useState({
     totalReviewed: 0,
     again: 0,
@@ -90,6 +92,19 @@ export function StudySession({
     good: 0,
     easy: 0,
   });
+
+  // Live session timer while cards remain in the active queue
+  useEffect(() => {
+    if (queue.length === 0) return;
+    const id = setInterval(() => {
+      setElapsedSeconds((s) => s + 1);
+    }, 1000);
+    return () => clearInterval(id);
+  }, [queue.length]);
+
+  const formattedTimer = `${Math.floor(elapsedSeconds / 60)}:${String(
+    elapsedSeconds % 60
+  ).padStart(2, "0")}`;
 
   // Reset queue when course filter changes
   useEffect(() => {
@@ -337,7 +352,24 @@ export function StudySession({
       {currentCard ? (
         <section
           aria-label="Active flashcard"
-          className="panel mx-auto max-w-3xl space-y-6 p-6 sm:p-8"
+          onTouchStart={(e) => {
+            const t = e.touches[0];
+            if (t) touchStartRef.current = { x: t.clientX, y: t.clientY };
+          }}
+          onTouchEnd={(e) => {
+            const start = touchStartRef.current;
+            touchStartRef.current = null;
+            const t = e.changedTouches[0];
+            if (!start || !t || submitting !== null) return;
+            const dx = t.clientX - start.x;
+            const dy = t.clientY - start.y;
+            // Require deliberate horizontal swipe (not vertical scroll)
+            if (revealed && Math.abs(dx) > 68 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+              if (dx < 0) void handleRate(1);
+              else void handleRate(4);
+            }
+          }}
+          className="panel mx-auto max-w-3xl space-y-6 p-5 sm:p-8"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e7ecf8] pb-4">
             <div className="flex flex-wrap items-center gap-2">
@@ -346,10 +378,19 @@ export function StudySession({
               </span>
               <span className="type-badge inline-flex items-center gap-1 rounded-full bg-[#0a6de4] px-3 py-1 text-white">
                 <FileText className="h-3 w-3" aria-hidden="true" />
-                Page {currentCard.source_page}
+                {currentCard.documentName && /\.pptx?$/i.test(currentCard.documentName)
+                  ? `Slide ${currentCard.source_page}`
+                  : `Page ${currentCard.source_page}`}
               </span>
               <span className="type-badge rounded-full bg-[#edf1fb] px-3 py-1 text-[#46507a]">
                 {CARD_STATE_LABELS[currentCard.state] ?? "New"}
+              </span>
+              <span
+                className="type-badge inline-flex items-center gap-1 rounded-full bg-[#edf1fb] px-2.5 py-1 font-mono text-[#070141]"
+                aria-label={`Session time ${formattedTimer}`}
+              >
+                <Clock className="h-3 w-3 text-[#1259cd]" aria-hidden="true" />
+                {formattedTimer}
               </span>
             </div>
 
@@ -390,11 +431,23 @@ export function StudySession({
           </div>
 
           {/* Front (Question) */}
-          <div className="min-h-[120px] py-2">
+          <div
+            onClick={() => {
+              if (!revealed) setRevealed(true);
+            }}
+            className={`min-h-[120px] py-2 ${!revealed ? "cursor-pointer" : ""}`}
+          >
             <p className="type-badge uppercase tracking-wider text-[#1259cd]">
               Question
             </p>
             <h2 className="type-h2 mt-2">{currentCard.front}</h2>
+            <p className="type-badge mt-3 !font-normal text-[#46507a]">
+              {currentCard.state === 0
+                ? "New card from your lecture notes — rating it schedules your first FSRS review."
+                : currentCard.state === 2
+                  ? "You're seeing this card today because it is due for review at the optimal retention window."
+                  : "Learning phase — short spaced intervals strengthen active recall."}
+            </p>
           </div>
 
           {/* Back (Answer) or Reveal CTA */}
@@ -403,14 +456,20 @@ export function StudySession({
               <button
                 type="button"
                 onClick={() => setRevealed(true)}
-                className="btn-primary w-full"
+                className="btn-primary w-full cursor-pointer"
               >
                 <Eye className="h-4 w-4" aria-hidden="true" />
                 Show answer
               </button>
-              <p className="type-badge mt-3 flex items-center justify-center gap-1.5 !font-normal text-[#46507a]">
+              <p className="type-badge mt-3 flex flex-wrap items-center justify-center gap-1.5 text-center !font-normal text-[#46507a]">
                 <Keyboard className="h-3.5 w-3.5" aria-hidden="true" />
-                Tip: press <kbd className="rounded bg-[#edf1fb] px-1.5 py-0.5 font-semibold text-[#070141]">Space</kbd> to flip, then <kbd className="rounded bg-[#edf1fb] px-1.5 py-0.5 font-semibold text-[#070141]">1</kbd>–<kbd className="rounded bg-[#edf1fb] px-1.5 py-0.5 font-semibold text-[#070141]">4</kbd> to rate
+                <span>
+                  Press{" "}
+                  <kbd className="rounded bg-[#edf1fb] px-1.5 py-0.5 font-semibold text-[#070141]">
+                    Space
+                  </kbd>{" "}
+                  or tap card to flip · On mobile, swipe left (Again) or right (Easy) after revealing
+                </span>
               </p>
             </div>
           ) : (

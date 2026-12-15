@@ -324,9 +324,16 @@ export function DocumentList({
                           aria-hidden="true"
                         />
                         <div className="min-w-0">
-                          <p className="type-nav truncate text-[#070141]">
-                            {doc.file_name}
-                          </p>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="type-nav truncate text-[#070141]">
+                              {doc.file_name}
+                            </p>
+                            {doc.module_label && (
+                              <span className="type-badge rounded-full bg-[#0a6de4]/12 px-2 py-0.5 text-[#1259cd]">
+                                {doc.module_label}
+                              </span>
+                            )}
+                          </div>
                           <p className="type-badge mt-0.5 !font-normal text-[#46507a]">
                             {formatFileSize(doc.file_size_bytes)}
                           </p>

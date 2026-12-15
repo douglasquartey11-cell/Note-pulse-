@@ -8,6 +8,11 @@ import {
   mapLectureStatus,
   summarizeDueQueue,
 } from "@/lib/dashboard/analytics";
+import {
+  buildDailyStudyPlan,
+  computeStudyRecommendation,
+  computeTopicMasterySplit,
+} from "@/lib/dashboard/coach";
 
 const NOW = new Date("2026-05-06T15:00:00.000Z"); // Wednesday
 
@@ -160,5 +165,68 @@ describe("dashboard real-data analytics", () => {
     expect(mapLectureStatus("processing", null)).toBe("Generating");
     expect(mapLectureStatus("failed", null)).toBe("Failed");
     expect(mapLectureStatus("uploaded", "failed")).toBe("Failed");
+  });
+
+  it("splits weak and strong topics and generates actionable 'What should I study?' recommendations", () => {
+    const courses = [
+      { id: "c1", title: "Control Systems", exam_date: "2026-04-23" },
+      { id: "c2", title: "Circuit Analysis", exam_date: null },
+    ];
+    const split = computeTopicMasterySplit({
+      courses,
+      reviewLogs: [
+        { course_id: "c1", rating: 1, reviewed_at: NOW.toISOString() },
+        { course_id: "c1", rating: 2, reviewed_at: NOW.toISOString() },
+        { course_id: "c1", rating: 3, reviewed_at: NOW.toISOString() },
+        { course_id: "c2", rating: 4, reviewed_at: NOW.toISOString() },
+        { course_id: "c2", rating: 3, reviewed_at: NOW.toISOString() },
+      ],
+      quizAttempts: [
+        {
+          course_id: "c1",
+          score: 4,
+          total_questions: 10,
+          completed_at: NOW.toISOString(),
+        },
+      ],
+      now: NOW,
+    });
+
+    expect(split.weakTopics).toHaveLength(1);
+    expect(split.weakTopics[0].courseTitle).toBe("Control Systems");
+    expect(split.strongTopics).toHaveLength(1);
+    expect(split.strongTopics[0].courseTitle).toBe("Circuit Analysis");
+    expect(split.overallMastery).toBe(47);
+
+    const rec = computeStudyRecommendation({
+      courses,
+      dueCards: [{ id: "1", course_id: "c1", state: 2 }],
+      weakTopics: split.weakTopics,
+      nextExam: {
+        courseId: "c1",
+        courseTitle: "Control Systems",
+        examDate: "2026-04-23",
+        daysRemaining: 8,
+      },
+      totalCards: 25,
+      hasQuizzes: true,
+    });
+
+    expect(rec.urgency).toBe("high");
+    expect(rec.headline).toContain("Control Systems");
+    expect(rec.reason).toContain("8 days");
+    expect(rec.href).toContain("/study?courseId=c1");
+
+    const plan = buildDailyStudyPlan({
+      dueCardsCount: 24,
+      weakTopics: split.weakTopics,
+      focusCourseId: "c1",
+      focusCourseLabel: "Control Systems",
+      totalCards: 25,
+      hasQuizzes: true,
+    });
+    expect(plan.reviewCardsCount).toBe(24);
+    expect(plan.practiceQuestionsCount).toBe(15);
+    expect(plan.estimatedMinutes).toBeGreaterThan(0);
   });
 });

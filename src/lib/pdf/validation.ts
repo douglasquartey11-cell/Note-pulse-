@@ -129,6 +129,8 @@ export const uploadUrlRequestSchema = z.object({
       (mime) => ALLOWED_LECTURE_MIME_TYPES.has(mime),
       "File must be a PDF or PowerPoint (.ppt / .pptx) presentation."
     ),
+  moduleLabel: z.string().trim().min(1).max(60).optional(),
+  documentKind: z.enum(["lecture", "past_paper", "notes"]).optional(),
 });
 
 export const confirmUploadRequestSchema = z.object({

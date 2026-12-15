@@ -85,10 +85,13 @@ export async function signUpAction(
     };
   }
 
+  const rawConfirm = formData.get("confirmPassword");
   const parsed = signUpSchema.safeParse({
     fullName: formData.get("fullName"),
     email: formData.get("email"),
     password: formData.get("password"),
+    confirmPassword:
+      typeof rawConfirm === "string" ? rawConfirm : undefined,
   });
 
   if (!parsed.success) {
@@ -140,7 +143,7 @@ export async function signUpAction(
     }
 
     revalidatePath("/", "layout");
-    redirect("/dashboard");
+    redirect("/onboarding");
   }
 
   // Fallback when SUPABASE_SERVICE_ROLE_KEY is unavailable
@@ -161,7 +164,7 @@ export async function signUpAction(
 
   if (data.session) {
     revalidatePath("/", "layout");
-    redirect("/dashboard");
+    redirect("/onboarding");
   }
 
   return {
