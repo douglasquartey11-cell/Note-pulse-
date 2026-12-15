@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  BookMarked,
   BookText,
+  Calculator,
   ClipboardCheck,
   FileText,
   FolderKanban,
@@ -23,6 +25,8 @@ const TYPE_META: Record<
   flashcard: { label: "Flashcard", icon: Layers },
   quiz: { label: "Quiz", icon: ClipboardCheck },
   summary: { label: "Summary", icon: BookText },
+  formula: { label: "Formula Sheet", icon: Calculator },
+  definition: { label: "Definitions", icon: BookMarked },
 };
 
 interface GlobalSearchProps {

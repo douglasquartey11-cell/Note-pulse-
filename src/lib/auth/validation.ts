@@ -37,6 +37,7 @@ const PROTECTED_PREFIXES = [
   "/study",
   "/quizzes",
   "/summarize",
+  "/tutor",
   "/schedule",
   "/security",
   "/onboarding",

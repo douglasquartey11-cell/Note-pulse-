@@ -3,7 +3,14 @@ import { createClient } from "@/lib/supabase/server";
 
 export interface GlobalSearchResultItem {
   id: string;
-  type: "course" | "lecture" | "flashcard" | "quiz" | "summary";
+  type:
+    | "course"
+    | "lecture"
+    | "flashcard"
+    | "quiz"
+    | "summary"
+    | "formula"
+    | "definition";
   title: string;
   subtitle: string;
   href: string;
@@ -27,7 +34,7 @@ export async function GET(request: NextRequest) {
   // Escape ILIKE wildcards so user queries match literally and safely
   const safePattern = `%${rawQuery.replace(/[%_\\]/g, "\\$&").slice(0, 80)}%`;
 
-  const [coursesRes, docsRes, cardsRes, quizzesRes, summariesRes] =
+  const [coursesRes, docsRes, cardsRes, quizzesRes, summariesRes, artifactsRes] =
     await Promise.all([
       supabase
         .from("courses")
@@ -58,6 +65,13 @@ export async function GET(request: NextRequest) {
         .select("id, title, source_name")
         .eq("user_id", user.id)
         .or(`title.ilike.${safePattern},source_name.ilike.${safePattern},overview.ilike.${safePattern}`)
+        .limit(5),
+      supabase
+        .from("study_artifacts")
+        .select("id, title, artifact_type")
+        .eq("user_id", user.id)
+        .in("artifact_type", ["formula_sheet", "key_definitions"])
+        .ilike("title", safePattern)
         .limit(5),
     ]);
 
@@ -112,6 +126,20 @@ export async function GET(request: NextRequest) {
         title: s.title,
         subtitle: `Summary · ${s.source_name}`,
         href: `/summarize`,
+      });
+    }
+  }
+
+  // Gracefully skip study_artifacts if migration 0006 isn't present
+  if (!artifactsRes.error) {
+    for (const a of artifactsRes.data ?? []) {
+      const isFormula = a.artifact_type === "formula_sheet";
+      results.push({
+        id: `artifact-${a.id}`,
+        type: isFormula ? "formula" : "definition",
+        title: a.title,
+        subtitle: isFormula ? "Formula sheet" : "Key definitions",
+        href: isFormula ? "/summarize?tab=formulas" : "/summarize?tab=definitions",
       });
     }
   }

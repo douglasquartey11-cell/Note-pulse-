@@ -13,7 +13,9 @@ import {
   ImageDown,
   Keyboard,
   Layers,
+  Lightbulb,
   Loader2,
+  MessageSquareText,
   RotateCcw,
 } from "lucide-react";
 import type { Flashcard } from "@/types/database";
@@ -23,6 +25,7 @@ import {
 } from "@/lib/fsrs/scheduler";
 import { CARD_STATE_LABELS } from "@/lib/flashcards/validation";
 import { downloadFlashcardAsPng } from "@/lib/flashcards/export-image";
+import { ExplainThisDrawer } from "@/components/ui/explain-this-drawer";
 
 export interface StudyCardItem extends Flashcard {
   courseTitle: string;
@@ -81,6 +84,7 @@ export function StudySession({
   const [revealed, setRevealed] = useState(false);
   const [submitting, setSubmitting] = useState<StudyRatingValue | null>(null);
   const [exportingImage, setExportingImage] = useState(false);
+  const [explainOpen, setExplainOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastFeedback, setLastFeedback] = useState<string | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -174,6 +178,7 @@ export function StudySession({
         }
 
         setRevealed(false);
+        setExplainOpen(false);
       } catch (err) {
         setError(
           err instanceof Error ? err.message : "Failed to save your review."
@@ -198,7 +203,7 @@ export function StudySession({
       ) {
         return;
       }
-      if (!currentCard || submitting !== null) return;
+      if (!currentCard || submitting !== null || explainOpen) return;
 
       if (!revealed && (e.code === "Space" || e.key === "Enter")) {
         e.preventDefault();
@@ -225,7 +230,7 @@ export function StudySession({
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [currentCard, revealed, submitting, handleRate]);
+  }, [currentCard, revealed, submitting, handleRate, explainOpen]);
 
   const initialTotal = initialQueue.length;
   const remainingCount = queue.length;
@@ -488,6 +493,28 @@ export function StudySession({
                     {currentCard.source_page}
                   </blockquote>
                 )}
+
+                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#e7ecf8] pt-3">
+                  <button
+                    type="button"
+                    onClick={() => setExplainOpen(true)}
+                    className="type-badge inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#c4d0ee] bg-white px-3 text-[#070141] transition hover:border-[#0a6de4] hover:text-[#0a6de4]"
+                  >
+                    <Lightbulb className="h-3.5 w-3.5 text-[#0a6de4]" aria-hidden="true" />
+                    Explain this
+                  </button>
+                  <Link
+                    href={`/tutor?courseId=${encodeURIComponent(
+                      currentCard.course_id
+                    )}&prompt=${encodeURIComponent(
+                      `Help me understand: ${currentCard.front.slice(0, 180)}`
+                    )}`}
+                    className="type-badge inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-transparent px-2.5 text-[#1259cd] transition hover:bg-[#edf1fb]"
+                  >
+                    <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
+                    Ask AI Tutor
+                  </Link>
+                </div>
               </div>
 
               <div>
@@ -630,6 +657,22 @@ export function StudySession({
             </Link>
           </div>
         </section>
+      )}
+
+      {currentCard && (
+        <ExplainThisDrawer
+          open={explainOpen}
+          onClose={() => setExplainOpen(false)}
+          prompt={currentCard.front}
+          answer={currentCard.back}
+          courseId={currentCard.course_id}
+          courseTitle={currentCard.courseTitle}
+          sourceLabel={`${currentCard.documentName ?? currentCard.courseTitle} — ${
+            currentCard.documentName && /\.pptx?$/i.test(currentCard.documentName)
+              ? "Slide"
+              : "Page"
+          } ${currentCard.source_page}`}
+        />
       )}
     </div>
   );

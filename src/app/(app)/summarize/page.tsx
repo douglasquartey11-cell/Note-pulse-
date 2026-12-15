@@ -8,16 +8,32 @@ import {
   isSupabaseConfigured,
 } from "@/lib/env";
 import type { DocumentSummaryRecord } from "@/types/database";
+import type { StudyArtifactRecord } from "@/lib/tutor/modes";
+import type { SummarizerDocumentOption } from "@/components/summaries/summarizer-hub";
 import {
-  SummarizerHub,
-  type SummarizerDocumentOption,
-} from "@/components/summaries/summarizer-hub";
+  StudyStudioShell,
+  type StudyStudioTab,
+} from "@/components/summaries/study-studio-shell";
 
 export const metadata: Metadata = {
-  title: "Summarize",
+  title: "Study Studio",
 };
 
-export default async function SummarizePage() {
+interface SummarizePageProps {
+  searchParams: Promise<{ tab?: string }>;
+}
+
+export default async function SummarizePage({
+  searchParams,
+}: SummarizePageProps) {
+  const params = await searchParams;
+  const initialTab: StudyStudioTab =
+    params.tab === "formulas"
+      ? "formulas"
+      : params.tab === "definitions"
+        ? "definitions"
+        : "summaries";
+
   const dailyLimit = getDailyGenerationLimit();
   const provider = getAiProvider();
   const activeModelLabel =
@@ -26,9 +42,11 @@ export default async function SummarizePage() {
       : getAnthropicModel();
 
   let summaries: DocumentSummaryRecord[] = [];
+  let artifacts: StudyArtifactRecord[] = [];
   let documents: SummarizerDocumentOption[] = [];
   let usedToday = 0;
-  let tableMissing = false;
+  let summariesTableMissing = false;
+  let artifactsTableMissing = false;
 
   if (isSupabaseConfigured()) {
     const supabase = await createClient();
@@ -39,31 +57,39 @@ export default async function SummarizePage() {
     if (user) {
       const todayUtc = new Date().toISOString().slice(0, 10);
 
-      const [coursesRes, docsRes, summariesRes, quotaRes] = await Promise.all([
-        supabase
-          .from("courses")
-          .select("id, title")
-          .eq("user_id", user.id)
-          .order("title", { ascending: true }),
-        supabase
-          .from("documents")
-          .select("id, course_id, file_name, page_count, status")
-          .eq("user_id", user.id)
-          .neq("status", "uploading")
-          .order("created_at", { ascending: false }),
-        supabase
-          .from("document_summaries")
-          .select("*")
-          .eq("user_id", user.id)
-          .order("created_at", { ascending: false })
-          .limit(30),
-        supabase
-          .from("daily_generation_usage")
-          .select("count")
-          .eq("user_id", user.id)
-          .eq("usage_date", todayUtc)
-          .maybeSingle(),
-      ]);
+      const [coursesRes, docsRes, summariesRes, artifactsRes, quotaRes] =
+        await Promise.all([
+          supabase
+            .from("courses")
+            .select("id, title")
+            .eq("user_id", user.id)
+            .order("title", { ascending: true }),
+          supabase
+            .from("documents")
+            .select("id, course_id, file_name, page_count, status")
+            .eq("user_id", user.id)
+            .neq("status", "uploading")
+            .order("created_at", { ascending: false }),
+          supabase
+            .from("document_summaries")
+            .select("*")
+            .eq("user_id", user.id)
+            .order("created_at", { ascending: false })
+            .limit(30),
+          supabase
+            .from("study_artifacts")
+            .select("*")
+            .eq("user_id", user.id)
+            .in("artifact_type", ["formula_sheet", "key_definitions"])
+            .order("created_at", { ascending: false })
+            .limit(30),
+          supabase
+            .from("daily_generation_usage")
+            .select("count")
+            .eq("user_id", user.id)
+            .eq("usage_date", todayUtc)
+            .maybeSingle(),
+        ]);
 
       const courses =
         (coursesRes.data as Array<{ id: string; title: string }> | null) ?? [];
@@ -89,11 +115,23 @@ export default async function SummarizePage() {
           summariesRes.error.code === "42P01" ||
           summariesRes.error.message.includes("document_summaries")
         ) {
-          tableMissing = true;
+          summariesTableMissing = true;
         }
       } else {
         summaries =
           (summariesRes.data as DocumentSummaryRecord[] | null) ?? [];
+      }
+
+      if (artifactsRes.error) {
+        if (
+          artifactsRes.error.code === "42P01" ||
+          artifactsRes.error.message.includes("study_artifacts")
+        ) {
+          artifactsTableMissing = true;
+        }
+      } else {
+        artifacts =
+          (artifactsRes.data as StudyArtifactRecord[] | null) ?? [];
       }
 
       usedToday = quotaRes.data?.count ?? 0;
@@ -101,8 +139,10 @@ export default async function SummarizePage() {
   }
 
   return (
-    <SummarizerHub
+    <StudyStudioShell
+      initialTab={initialTab}
       initialSummaries={summaries}
+      initialArtifacts={artifacts}
       documents={documents}
       initialQuota={{
         used: usedToday,
@@ -110,7 +150,8 @@ export default async function SummarizePage() {
         limit: dailyLimit,
       }}
       activeModelLabel={activeModelLabel}
-      tableMissing={tableMissing}
+      summariesTableMissing={summariesTableMissing}
+      artifactsTableMissing={artifactsTableMissing}
     />
   );
 }

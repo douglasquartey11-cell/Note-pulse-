@@ -232,7 +232,7 @@ function isTransientOverloadError(errMsg: string): boolean {
   );
 }
 
-async function callConfiguredModel({
+export async function callConfiguredModel({
   systemPrompt,
   userPrompt,
   correctionFeedback,

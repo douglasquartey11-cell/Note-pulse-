@@ -50,17 +50,17 @@ const DEPTH_OPTIONS: Array<{
 }> = [
   {
     value: "executive",
-    label: "Executive Brief",
+    label: "Quick (1-min summary)",
     description: "Fast high-yield overview & top takeaways",
   },
   {
     value: "comprehensive",
-    label: "Comprehensive Study Guide",
+    label: "Standard (5-min revision)",
     description: "Balanced sections, key terms & review questions",
   },
   {
     value: "deep_dive",
-    label: "Chapter-by-Chapter Deep Dive",
+    label: "Detailed (Full study notes)",
     description: "Thorough breakdown for full books & dense decks",
   },
 ];

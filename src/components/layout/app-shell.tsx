@@ -14,6 +14,7 @@ import {
   Layers,
   LogOut,
   Menu,
+  MessageSquareText,
   SlidersHorizontal,
   Sun,
   X,
@@ -35,7 +36,8 @@ const NAV_ITEMS = [
   { href: "/study", label: "Study", icon: BookOpen },
   { href: "/flashcards", label: "Flashcards", icon: Layers },
   { href: "/quizzes", label: "Quizzes", icon: ClipboardCheck },
-  { href: "/summarize", label: "Summarize", icon: BookText },
+  { href: "/tutor", label: "Ask Tutor", icon: MessageSquareText },
+  { href: "/summarize", label: "Study Studio", icon: BookText },
   { href: "/schedule", label: "Schedule", icon: CalendarClock },
   { href: "/security", label: "Passkeys", icon: Fingerprint },
 ] as const;
@@ -44,12 +46,13 @@ const MOBILE_PRIMARY_TABS = [
   { href: "/dashboard", label: "Home", icon: Home },
   { href: "/courses", label: "Courses", icon: FolderKanban },
   { href: "/study", label: "Study", icon: BookOpen },
-  { href: "/quizzes", label: "Quizzes", icon: ClipboardCheck },
+  { href: "/tutor", label: "Tutor", icon: MessageSquareText },
 ] as const;
 
 const MOBILE_MORE_LINKS = [
+  { href: "/quizzes", label: "Quizzes", icon: ClipboardCheck },
   { href: "/flashcards", label: "Flashcards", icon: Layers },
-  { href: "/summarize", label: "Summarize PDF / PPT", icon: BookText },
+  { href: "/summarize", label: "Summaries, Formulas & Definitions", icon: BookText },
   { href: "/schedule", label: "Weekly Schedule", icon: CalendarClock },
   { href: "/onboarding", label: "Study Preferences", icon: SlidersHorizontal },
   { href: "/security", label: "Passkeys & Biometrics", icon: Fingerprint },

@@ -78,6 +78,7 @@ export default async function QuizDetailPage({
   return (
     <QuizRunner
       quizId={quiz.id}
+      courseId={quiz.course_id}
       title={quiz.title}
       courseTitle={course?.title ?? "Course"}
       documentName={doc?.file_name ?? null}

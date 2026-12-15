@@ -9,14 +9,18 @@ import {
   ArrowRight,
   CheckCircle2,
   FileText,
+  Lightbulb,
   Loader2,
+  MessageSquareText,
   RotateCcw,
   XCircle,
 } from "lucide-react";
 import type { QuizAttempt, QuizQuestion } from "@/types/database";
+import { ExplainThisDrawer } from "@/components/ui/explain-this-drawer";
 
 interface QuizRunnerProps {
   quizId: string;
+  courseId?: string;
   title: string;
   courseTitle: string;
   documentName: string | null;
@@ -28,6 +32,7 @@ const OPTION_LETTERS = ["A", "B", "C", "D"] as const;
 
 export function QuizRunner({
   quizId,
+  courseId,
   title,
   courseTitle,
   documentName,
@@ -40,6 +45,7 @@ export function QuizRunner({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [attempts, setAttempts] = useState<QuizAttempt[]>(initialAttempts);
+  const [explainOpen, setExplainOpen] = useState(false);
   const [submittedResult, setSubmittedResult] = useState<{
     score: number;
     totalQuestions: number;
@@ -361,6 +367,34 @@ export function QuizRunner({
                       </strong>{" "}
                       {currentQuestion.explanation}
                     </p>
+
+                    <div className="mt-3 flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setExplainOpen(true)}
+                        className="type-badge inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#c4d0ee] bg-white px-3 text-[#070141] transition hover:border-[#0a6de4] hover:text-[#0a6de4]"
+                      >
+                        <Lightbulb className="h-3.5 w-3.5 text-[#0a6de4]" aria-hidden="true" />
+                        Explain this
+                      </button>
+                      <Link
+                        href={
+                          courseId
+                            ? `/tutor?courseId=${encodeURIComponent(
+                                courseId
+                              )}&prompt=${encodeURIComponent(
+                                `Explain this quiz question: ${currentQuestion.question.slice(0, 180)}`
+                              )}`
+                            : `/tutor?prompt=${encodeURIComponent(
+                                `Explain this quiz question: ${currentQuestion.question.slice(0, 180)}`
+                              )}`
+                        }
+                        className="type-badge inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-transparent px-2.5 text-[#1259cd] transition hover:bg-white/70"
+                      >
+                        <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
+                        Ask AI Tutor
+                      </Link>
+                    </div>
                   </div>
                 )}
 
@@ -594,6 +628,18 @@ export function QuizRunner({
             </table>
           </div>
         </section>
+      )}
+
+      {currentQuestion && (
+        <ExplainThisDrawer
+          open={explainOpen}
+          onClose={() => setExplainOpen(false)}
+          prompt={currentQuestion.question}
+          answer={`${currentQuestion.options[currentQuestion.correct_index]} — ${currentQuestion.explanation}`}
+          courseId={courseId}
+          courseTitle={courseTitle}
+          sourceLabel={`${documentName ?? courseTitle} — ${unitLabel} ${currentQuestion.source_page}`}
+        />
       )}
     </div>
   );
