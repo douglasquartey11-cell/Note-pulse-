@@ -140,8 +140,8 @@ export function SummarizerHub({
   const handleFileChosen = (file: File | null) => {
     setError(null);
     if (!file) return;
-    if (file.size > 50 * 1024 * 1024) {
-      setError("File exceeds the 50 MB limit for summarization.");
+    if (file.size > 100 * 1024 * 1024) {
+      setError("File exceeds the 100 MB limit for summarization.");
       return;
     }
     setSelectedFile(file);
@@ -413,7 +413,7 @@ export function SummarizerHub({
               Choose source material
             </h2>
             <p className="type-badge mt-1 !font-normal text-[#46507a]">
-              Supports up to 50 MB and 1,000 pages/chapters. Grounded strictly in
+              Supports up to 100 MB and 1,000 pages/chapters. Grounded strictly in
               your uploaded text.
             </p>
           </div>
@@ -492,7 +492,7 @@ export function SummarizerHub({
                     Drop a book, PDF, or PowerPoint here
                   </p>
                   <p className="type-badge !font-normal text-[#46507a]">
-                    Accepts .pdf, .epub, .ppt, .pptx, .txt, .md (up to 50 MB)
+                    Accepts .pdf, .epub, .ppt, .pptx, .txt, .md (up to 100 MB)
                   </p>
                 </div>
               )}

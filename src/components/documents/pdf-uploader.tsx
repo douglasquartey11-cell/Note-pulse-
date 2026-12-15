@@ -59,7 +59,7 @@ export function PdfUploader({ courseId }: PdfUploaderProps) {
     if (file.size > MAX_PDF_BYTES) {
       setStatus({
         state: "error",
-        message: `File is ${formatFileSize(file.size)}. Maximum allowed size is 20 MB.`,
+        message: `File is ${formatFileSize(file.size)}. Maximum allowed size is 100 MB.`,
       });
       return;
     }
@@ -138,15 +138,20 @@ export function PdfUploader({ courseId }: PdfUploaderProps) {
         });
 
       if (uploadError) {
-        throw new Error(uploadError.message || "Upload to storage failed.");
+        const msg = uploadError.message || "Upload to storage failed.";
+        throw new Error(
+          /exceeded the maximum allowed size|payload too large|413/i.test(msg)
+            ? "Storage rejected this file size. Run supabase/migrations/0005_increase_upload_limits.sql (note: Supabase Free Plan caps Storage files at 50 MB; Pro allows 100 MB+)."
+            : msg
+        );
       }
 
-      // 4. Authoritatively verify file structure & <= 50 pages/slides on the server
+      // 4. Authoritatively verify file structure & <= 100 pages/slides on the server
       setStatus({
         state: "working",
         message: isSlides
-          ? "Verifying PowerPoint slides (max 50 slides)..."
-          : "Verifying PDF pages (max 50 pages)...",
+          ? `Verifying PowerPoint slides (max ${MAX_PDF_PAGES} slides)...`
+          : `Verifying PDF pages (max ${MAX_PDF_PAGES} pages)...`,
         progress: 85,
       });
 
@@ -199,7 +204,7 @@ export function PdfUploader({ courseId }: PdfUploaderProps) {
             Upload lecture notes (PDF, PPT, PPTX)
           </h2>
           <p className="type-badge mt-1 !font-normal text-[#46507a]">
-            Direct private upload to Supabase Storage · Max 20 MB and{" "}
+            Direct private upload to Supabase Storage · Max 100 MB and{" "}
             {MAX_PDF_PAGES} pages/slides
           </p>
         </div>
@@ -236,7 +241,7 @@ export function PdfUploader({ courseId }: PdfUploaderProps) {
           Drop a lecture PDF or PowerPoint deck here, or choose a file
         </p>
         <p className="type-badge mt-1 !font-normal text-[#46507a]">
-          PDF, PPT, or PPTX · Up to 20 MB · Maximum {MAX_PDF_PAGES} pages/slides
+          PDF, PPT, or PPTX · Up to 100 MB · Maximum {MAX_PDF_PAGES} pages/slides
         </p>
 
         <input

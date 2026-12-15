@@ -194,8 +194,8 @@ describe("PPTX and legacy PPT validation & text extraction", () => {
     expect(extracted.pages[1].text).toContain("Enzyme Kinetics & Km");
   });
 
-  it("rejects PPTX decks exceeding 50 slides", () => {
-    const files = Array.from({ length: 51 }, (_, i) => ({
+  it("rejects PPTX decks exceeding 100 slides", () => {
+    const files = Array.from({ length: 101 }, (_, i) => ({
       name: `ppt/slides/slide${i + 1}.xml`,
       content: `<p:sld><a:p><a:t>Slide ${i + 1} content</a:t></a:p></p:sld>`,
     }));
@@ -203,7 +203,7 @@ describe("PPTX and legacy PPT validation & text extraction", () => {
     const inspected = inspectPptxBytes(oversized);
     expect(inspected.valid).toBe(false);
     if (!inspected.valid) {
-      expect(inspected.error).toContain("50 slides");
+      expect(inspected.error).toContain("100 slides");
     }
   });
 

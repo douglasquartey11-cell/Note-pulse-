@@ -572,7 +572,7 @@ export default async function DashboardPage() {
             />
             <h3 className="type-h3 mt-3">Upload your first lecture</h3>
             <p className="type-body mx-auto mt-1 max-w-md text-[#46507a]">
-              Create a course and upload a lecture-note PDF (up to 20 MB and 50 pages)
+              Create a course and upload a lecture-note PDF or PowerPoint (up to 100 MB and 100 pages/slides)
               to generate flashcards and quizzes.
             </p>
             <div className="mt-5 flex justify-center">

@@ -6,8 +6,8 @@ const EOCD_SIGNATURE = 0x06054b50;
 const CD_SIGNATURE = 0x02014b50;
 const LOCAL_SIGNATURE = 0x04034b50;
 
-const MAX_SINGLE_XML_BYTES = 5 * 1024 * 1024; // 5 MB per XML entry
-const MAX_TOTAL_DECOMPRESSED_BYTES = 25 * 1024 * 1024; // 25 MB total zip-bomb guard
+const MAX_SINGLE_XML_BYTES = 10 * 1024 * 1024; // 10 MB per XML entry
+const MAX_TOTAL_DECOMPRESSED_BYTES = 60 * 1024 * 1024; // 60 MB total zip-bomb guard
 
 interface ZipEntry {
   name: string;

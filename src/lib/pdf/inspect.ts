@@ -21,7 +21,7 @@ export interface PdfInspectionError {
 
 /**
  * Authoritatively verifies a lecture PDF, PPTX, or legacy PPT buffer on the server:
- * size <= 20 MB, valid file signature, readable structure, and 1..50 pages/slides.
+ * size <= 100 MB, valid file signature, readable structure, and 1..100 pages/slides.
  */
 export async function inspectLectureBytes(
   bytes: Uint8Array
@@ -33,7 +33,7 @@ export async function inspectLectureBytes(
   if (bytes.byteLength > MAX_PDF_BYTES) {
     return {
       valid: false,
-      error: "Uploaded file exceeds the 20 MB maximum file size.",
+      error: "Uploaded file exceeds the 100 MB maximum file size.",
     };
   }
 

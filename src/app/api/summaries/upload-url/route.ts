@@ -22,7 +22,7 @@ const summaryUploadSchema = z.object({
     .positive("File cannot be empty.")
     .max(
       MAX_SUMMARY_FILE_BYTES,
-      "File exceeds the 50 MB limit for summarization."
+      "File exceeds the 100 MB limit for summarization."
     ),
 });
 

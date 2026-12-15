@@ -92,8 +92,8 @@ export function CoursesGrid({ courses }: CoursesGridProps) {
           </div>
           <h2 className="type-h2 mt-4">Upload your first lecture</h2>
           <p className="type-body mx-auto mt-1.5 max-w-md text-[#46507a]">
-            Create a course first (with an optional exam date), then upload PDF lecture
-            notes up to 20 MB and 50 pages.
+            Create a course first (with an optional exam date), then upload PDF or
+            PowerPoint lecture notes up to 100 MB and 100 pages/slides.
           </p>
           <div className="mt-6 flex justify-center">
             <button type="button" onClick={openCreate} className="btn-primary">

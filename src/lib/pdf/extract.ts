@@ -22,7 +22,7 @@ export interface ExtractedPdfDocument {
   totalCharacters: number;
 }
 
-export const MAX_SUMMARY_FILE_BYTES = 50 * 1024 * 1024; // 50 MB for full books/PDFs/slides
+export const MAX_SUMMARY_FILE_BYTES = 100 * 1024 * 1024; // 100 MB for full books/PDFs/slides
 export const MAX_SUMMARY_PAGES = 1000;
 
 export interface ExtractedSummaryDocument extends ExtractedPdfDocument {
@@ -33,7 +33,7 @@ export interface ExtractedSummaryDocument extends ExtractedPdfDocument {
 
 /**
  * Extracts per-page/slide text from a lecture PDF, PPTX, or legacy PPT buffer on the server.
- * Enforces size <= 20 MB, valid file signature, and 1..50 pages/slides.
+ * Enforces size <= 100 MB, valid file signature, and 1..100 pages/slides.
  */
 export async function extractLecturePages(
   bytes: Uint8Array
@@ -42,7 +42,7 @@ export async function extractLecturePages(
     throw new Error("Uploaded file is empty.");
   }
   if (bytes.byteLength > MAX_PDF_BYTES) {
-    throw new Error("Uploaded file exceeds the 20 MB maximum size.");
+    throw new Error("Uploaded file exceeds the 100 MB maximum size.");
   }
 
   const kind = detectLectureFileKind(bytes);

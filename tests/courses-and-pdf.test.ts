@@ -96,7 +96,7 @@ describe("PDF upload validation and limits", () => {
     expect(hasPdfMagicBytes(new Uint8Array([0x25, 0x50]))).toBe(false);
   });
 
-  it("enforces 20 MB size limit and PDF mime/extension", () => {
+  it("enforces 100 MB size limit and PDF/PPT mime/extension", () => {
     const validCourseId = "11111111-1111-4111-8111-111111111111";
 
     expect(
@@ -146,12 +146,12 @@ describe("PDF upload validation and limits", () => {
     ).toBe(false);
   });
 
-  it("enforces 1..50 page limit", () => {
+  it("enforces 1..100 page limit", () => {
     expect(validatePdfPageCount(1).valid).toBe(true);
     expect(validatePdfPageCount(MAX_PDF_PAGES).valid).toBe(true);
     expect(validatePdfPageCount(0).valid).toBe(false);
     expect(validatePdfPageCount(MAX_PDF_PAGES + 1).valid).toBe(false);
-    expect(validatePdfPageCount(51).error).toContain("50 pages");
+    expect(validatePdfPageCount(101).error).toContain("100 pages");
   });
 
   it("formats file sizes readably", () => {

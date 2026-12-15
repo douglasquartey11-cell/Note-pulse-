@@ -116,8 +116,8 @@ export default async function HomePage() {
           <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             <FeatureCard
               icon={<FileText className="h-5 w-5 text-[#070141]" aria-hidden="true" />}
-              title="Course PDFs"
-              description="Organise up to 20 MB and 50-page lecture PDFs by course with optional exam dates."
+              title="Course PDFs & Slides"
+              description="Organise up to 100 MB and 100-page/slide lecture PDFs and PowerPoints by course with optional exam dates."
             />
             <FeatureCard
               icon={<Layers className="h-5 w-5 text-[#070141]" aria-hidden="true" />}

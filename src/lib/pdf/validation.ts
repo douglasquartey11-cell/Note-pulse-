@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-export const MAX_PDF_BYTES = 20 * 1024 * 1024; // 20 MB (20,971,520 bytes)
-export const MAX_PDF_PAGES = 50;
+export const MAX_PDF_BYTES = 100 * 1024 * 1024; // 100 MB (104,857,600 bytes)
+export const MAX_PDF_PAGES = 100;
 
 export const SUPPORTED_LECTURE_EXTENSIONS = [".pdf", ".ppt", ".pptx"] as const;
 export type LectureFileKind = "pdf" | "ppt" | "pptx";
@@ -121,7 +121,7 @@ export const uploadUrlRequestSchema = z.object({
     .number()
     .int()
     .positive("File cannot be empty.")
-    .max(MAX_PDF_BYTES, "File must be 20 MB or smaller."),
+    .max(MAX_PDF_BYTES, "File must be 100 MB or smaller."),
   mimeType: z
     .string()
     .trim()

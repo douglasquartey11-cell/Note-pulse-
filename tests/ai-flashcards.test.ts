@@ -114,7 +114,7 @@ describe("flashcard CRUD validation", () => {
       updateCardSchema.safeParse({
         front: "Define homeostasis",
         back: "Stable internal state.",
-        sourcePage: 55,
+        sourcePage: 105,
       }).success
     ).toBe(false);
   });
