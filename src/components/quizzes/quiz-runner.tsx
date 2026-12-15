@@ -52,10 +52,23 @@ export function QuizRunner({
 
   const currentQuestion = questions[currentIndex];
   const answeredCount = Object.keys(selections).length;
+  const correctSoFar = questions.reduce(
+    (acc, q) =>
+      selections[q.id] !== undefined && selections[q.id] === q.correct_index
+        ? acc + 1
+        : acc,
+    0
+  );
   const allAnswered = answeredCount === questions.length;
+  const isSlideDeck = Boolean(documentName && /\.pptx?$/i.test(documentName));
+  const unitLabel = isSlideDeck ? "Slide" : "Page";
 
   const handleSelect = (questionId: string, optionIndex: number) => {
-    setSelections((prev) => ({ ...prev, [questionId]: optionIndex }));
+    setSelections((prev) => {
+      // Lock the user's first choice per question so instant feedback stays honest for scoring
+      if (prev[questionId] !== undefined) return prev;
+      return { ...prev, [questionId]: optionIndex };
+    });
   };
 
   const handleSubmitQuiz = async () => {
@@ -171,9 +184,10 @@ export function QuizRunner({
               <span className="type-badge text-[#070141]">
                 Question {currentIndex + 1} of {questions.length} ·{" "}
                 {answeredCount} answered
+                {answeredCount > 0 ? ` (${correctSoFar} correct)` : ""}
               </span>
               <span className="type-badge rounded-full bg-[#0a6de4] px-2.5 py-1 text-white">
-                Page {currentQuestion.source_page}
+                {unitLabel} {currentQuestion.source_page}
               </span>
             </div>
 
@@ -184,19 +198,29 @@ export function QuizRunner({
             >
               {questions.map((q, idx) => {
                 const isCurrent = idx === currentIndex;
-                const isAnswered = selections[q.id] !== undefined;
+                const picked = selections[q.id];
+                const isAnswered = picked !== undefined;
+                const isPickedCorrect = isAnswered && picked === q.correct_index;
                 return (
                   <button
                     key={q.id}
                     type="button"
                     onClick={() => setCurrentIndex(idx)}
-                    aria-label={`Question ${idx + 1}${isAnswered ? " (answered)" : ""}`}
+                    aria-label={`Question ${idx + 1}${
+                      isAnswered
+                        ? isPickedCorrect
+                          ? " (correct)"
+                          : " (incorrect)"
+                        : ""
+                    }`}
                     aria-current={isCurrent ? "step" : undefined}
-                    className={`type-badge flex h-9 w-9 items-center justify-center rounded-[8px] border transition focus-visible:outline-2 focus-visible:outline-[#1259cd] ${
+                    className={`type-badge flex h-9 w-9 cursor-pointer items-center justify-center rounded-[8px] border transition focus-visible:outline-2 focus-visible:outline-[#1259cd] ${
                       isCurrent
                         ? "border-[#1259cd] bg-[#1259cd] text-white"
                         : isAnswered
-                          ? "border-[#1259cd]/45 bg-[#0a6de4]/15 text-[#070141]"
+                          ? isPickedCorrect
+                            ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                            : "border-red-300 bg-red-50 text-red-800"
                           : "border-[#d8e0f5] bg-[#f6f8fc] text-[#46507a] hover:bg-[#edf1fb]"
                     }`}
                   >
@@ -208,85 +232,186 @@ export function QuizRunner({
           </div>
 
           {/* Current Question Card */}
-          <fieldset className="panel space-y-5 p-6 sm:p-8">
-            <legend className="type-h2 w-full">{currentQuestion.question}</legend>
+          {(() => {
+            const selectedIdx = selections[currentQuestion.id];
+            const isAnswered = selectedIdx !== undefined;
+            const isCorrectPick =
+              isAnswered && selectedIdx === currentQuestion.correct_index;
+            const correctLetter = OPTION_LETTERS[currentQuestion.correct_index];
 
-            <div className="space-y-3 pt-2">
-              {currentQuestion.options.map((option, optIdx) => {
-                const isSelected = selections[currentQuestion.id] === optIdx;
-                return (
-                  <label
-                    key={optIdx}
-                    className={`type-nav flex cursor-pointer items-start gap-3.5 rounded-[10px] border p-4 backdrop-blur-md transition focus-within:outline-2 focus-within:outline-[#1259cd] ${
-                      isSelected
-                        ? "border-[#1259cd] bg-[#1259cd]/12 text-[#070141] shadow-[inset_0_1px_0_rgba(255,255,255,0.65)]"
-                        : "glass-inset text-[#070141] hover:border-[#0a6de4]"
+            return (
+              <fieldset className="panel space-y-5 p-5 sm:p-8">
+                <legend className="sr-only">{currentQuestion.question}</legend>
+                <h2 className="type-h2 w-full">{currentQuestion.question}</h2>
+
+                <div className="space-y-3">
+                  {currentQuestion.options.map((option, optIdx) => {
+                    const isSelected = selectedIdx === optIdx;
+                    const isRightOption = optIdx === currentQuestion.correct_index;
+
+                    let cardStyle =
+                      "glass-inset text-[#070141] hover:border-[#0a6de4] cursor-pointer";
+                    let badgeStyle = "bg-[#edf1fb] text-[#070141]";
+
+                    if (isAnswered) {
+                      if (isRightOption) {
+                        cardStyle =
+                          "border-emerald-400 bg-emerald-50 text-emerald-950 cursor-default";
+                        badgeStyle = "bg-emerald-600 text-white";
+                      } else if (isSelected) {
+                        cardStyle =
+                          "border-red-400 bg-red-50 text-red-950 cursor-default";
+                        badgeStyle = "bg-red-600 text-white";
+                      } else {
+                        cardStyle =
+                          "glass-inset text-[#46507a] opacity-70 cursor-default";
+                      }
+                    }
+
+                    return (
+                      <label
+                        key={optIdx}
+                        className={`type-nav flex items-start justify-between gap-3 rounded-[10px] border p-4 transition focus-within:outline-2 focus-within:outline-[#1259cd] ${cardStyle}`}
+                      >
+                        <div className="flex min-w-0 items-start gap-3.5">
+                          <input
+                            type="radio"
+                            name={`question-${currentQuestion.id}`}
+                            value={optIdx}
+                            checked={isSelected}
+                            disabled={isAnswered}
+                            onChange={() =>
+                              handleSelect(currentQuestion.id, optIdx)
+                            }
+                            className="sr-only"
+                          />
+                          <span
+                            className={`type-badge flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${badgeStyle}`}
+                          >
+                            {OPTION_LETTERS[optIdx]}
+                          </span>
+                          <span className="pt-0.5">{option}</span>
+                        </div>
+
+                        {isAnswered && isRightOption && (
+                          <span className="type-badge inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-emerald-800">
+                            <CheckCircle2
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                            {isSelected ? "Correct" : "Correct answer"}
+                          </span>
+                        )}
+                        {isAnswered && isSelected && !isRightOption && (
+                          <span className="type-badge inline-flex shrink-0 items-center gap-1 rounded-full bg-red-100 px-2.5 py-1 text-red-800">
+                            <XCircle
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                            Your answer
+                          </span>
+                        )}
+                      </label>
+                    );
+                  })}
+                </div>
+
+                {/* Instant Correctness Feedback & Slide / Page Reference */}
+                {isAnswered && (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className={`rounded-[12px] border-l-4 p-4 sm:p-5 ${
+                      isCorrectPick
+                        ? "border-emerald-500 bg-emerald-50 text-emerald-950"
+                        : "border-red-500 bg-red-50 text-red-950"
                     }`}
                   >
-                    <input
-                      type="radio"
-                      name={`question-${currentQuestion.id}`}
-                      value={optIdx}
-                      checked={isSelected}
-                      onChange={() => handleSelect(currentQuestion.id, optIdx)}
-                      className="sr-only"
-                    />
-                    <span
-                      className={`type-badge flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
-                        isSelected
-                          ? "bg-[#1259cd] text-white"
-                          : "bg-[#edf1fb] text-[#070141]"
-                      }`}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="type-nav inline-flex items-center gap-2 font-semibold">
+                        {isCorrectPick ? (
+                          <>
+                            <CheckCircle2
+                              className="h-4.5 w-4.5 text-emerald-600"
+                              aria-hidden="true"
+                            />
+                            Correct!
+                          </>
+                        ) : (
+                          <>
+                            <XCircle
+                              className="h-4.5 w-4.5 text-red-600"
+                              aria-hidden="true"
+                            />
+                            Not quite — the correct answer is {correctLetter}
+                          </>
+                        )}
+                      </p>
+
+                      <span className="type-badge inline-flex items-center gap-1.5 rounded-full bg-[#0a6de4] px-3 py-1 text-white">
+                        <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                        {unitLabel} {currentQuestion.source_page}
+                        {documentName ? ` · ${documentName}` : ""}
+                      </span>
+                    </div>
+
+                    <p className="type-body mt-2.5 text-[#070141]">
+                      <strong className="font-semibold">
+                        Reference from your {isSlideDeck ? "slides" : "notes"}:
+                      </strong>{" "}
+                      {currentQuestion.explanation}
+                    </p>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#e7ecf8] pt-5">
+                  <button
+                    type="button"
+                    disabled={currentIndex === 0}
+                    onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
+                    className="btn-secondary"
+                  >
+                    <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                    Previous
+                  </button>
+
+                  {currentIndex < questions.length - 1 ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCurrentIndex((i) =>
+                          Math.min(questions.length - 1, i + 1)
+                        )
+                      }
+                      className="btn-primary"
                     >
-                      {OPTION_LETTERS[optIdx]}
-                    </span>
-                    <span className="pt-0.5">{option}</span>
-                  </label>
-                );
-              })}
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#e7ecf8] pt-5">
-              <button
-                type="button"
-                disabled={currentIndex === 0}
-                onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
-                className="btn-secondary"
-              >
-                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                Previous
-              </button>
-
-              {currentIndex < questions.length - 1 ? (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setCurrentIndex((i) => Math.min(questions.length - 1, i + 1))
-                  }
-                  className="btn-primary"
-                >
-                  Next question
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={!allAnswered || submitting}
-                  onClick={() => void handleSubmitQuiz()}
-                  className="btn-highlight"
-                >
-                  {submitting && (
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      Next question
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!allAnswered || submitting}
+                      onClick={() => void handleSubmitQuiz()}
+                      className="btn-highlight"
+                    >
+                      {submitting && (
+                        <Loader2
+                          className="h-4 w-4 animate-spin"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {allAnswered
+                        ? submitting
+                          ? "Saving score..."
+                          : "Finish & save score"
+                        : `Answer all ${questions.length} questions (${answeredCount}/${questions.length})`}
+                    </button>
                   )}
-                  {allAnswered
-                    ? submitting
-                      ? "Grading..."
-                      : "Submit & grade quiz"
-                    : `Answer all ${questions.length} questions (${answeredCount}/${questions.length})`}
-                </button>
-              )}
-            </div>
-          </fieldset>
+                </div>
+              </fieldset>
+            );
+          })()}
         </div>
       ) : submittedResult ? (
         /* Graded Results & Explanations */
@@ -360,7 +485,7 @@ export function QuizRunner({
 
                     <span className="type-badge inline-flex items-center gap-1 rounded-full bg-[#0a6de4] px-2.5 py-1 text-white">
                       <FileText className="h-3 w-3" aria-hidden="true" />
-                      Page {q.source_page}
+                      {unitLabel} {q.source_page}
                     </span>
                   </div>
 
@@ -405,7 +530,8 @@ export function QuizRunner({
 
                   <div className="rounded-[10px] border-l-4 border-[#1259cd]/45 bg-[#f6f8fc] p-4">
                     <p className="type-badge uppercase tracking-wide text-[#1259cd]">
-                      Explanation (Page {q.source_page})
+                      Reference ({unitLabel} {q.source_page}
+                      {documentName ? ` · ${documentName}` : ""})
                     </p>
                     <p className="type-body mt-1 text-[#070141]">
                       {q.explanation}
