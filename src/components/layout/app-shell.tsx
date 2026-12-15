@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BarChart3,
   BookOpen,
   BookText,
   CalendarClock,
@@ -24,6 +25,7 @@ import { signOutAction } from "@/app/(auth)/actions";
 import { NotePulseLogo } from "@/components/ui/notepulse-logo";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { GlobalSearch } from "@/components/layout/global-search";
+import { NotificationBell } from "@/components/layout/notification-bell";
 
 interface AppShellProps {
   userEmail: string;
@@ -41,6 +43,7 @@ const NAV_ITEMS = [
   { href: "/tutor", label: "Ask Tutor", icon: MessageSquareText },
   { href: "/summarize", label: "Study Studio", icon: BookText },
   { href: "/schedule", label: "Schedule", icon: CalendarClock },
+  { href: "/progress", label: "My Progress", icon: BarChart3 },
   { href: "/security", label: "Passkeys", icon: Fingerprint },
 ] as const;
 
@@ -48,10 +51,11 @@ const MOBILE_PRIMARY_TABS = [
   { href: "/dashboard", label: "Home", icon: Home },
   { href: "/courses", label: "Courses", icon: FolderKanban },
   { href: "/study", label: "Study", icon: BookOpen },
-  { href: "/tutor", label: "Tutor", icon: MessageSquareText },
+  { href: "/progress", label: "Progress", icon: BarChart3 },
 ] as const;
 
 const MOBILE_MORE_LINKS = [
+  { href: "/tutor", label: "Ask NotePulse Tutor", icon: MessageSquareText },
   { href: "/quizzes", label: "Quizzes", icon: ClipboardCheck },
   { href: "/exams", label: "Exam Mode & Mock Exams", icon: GraduationCap },
   { href: "/flashcards", label: "Flashcards", icon: Layers },
@@ -84,10 +88,11 @@ export function AppShell({ userEmail, displayName, children }: AppShellProps) {
             <NotePulseLogo variant="adaptive" size="sm" />
           </Link>
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1">
             <div className="lg:hidden">
               <GlobalSearch compact />
             </div>
+            <NotificationBell />
             <ThemeToggle variant="transparent" />
           </div>
         </div>

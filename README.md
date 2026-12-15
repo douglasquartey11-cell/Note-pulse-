@@ -37,19 +37,25 @@ cp .env.example .env.local
 
 > **Security**: Never expose `SUPABASE_SERVICE_ROLE_KEY` or `ANTHROPIC_API_KEY` to the browser. They are only accessed in server-only modules.
 
-### 3. Apply the Supabase database schema & RLS policies
+### 3. Apply the Supabase database migrations & RLS policies
 
-Open the **SQL Editor** in your Supabase dashboard (or use the Supabase CLI) and run:
+Open the **SQL Editor** in your Supabase dashboard (or use the Supabase CLI) and run the migrations in order:
 
 ```text
 supabase/migrations/0001_initial_schema.sql
+supabase/migrations/0002_allow_powerpoint_uploads.sql
+supabase/migrations/0003_document_summaries.sql
+supabase/migrations/0004_webauthn_passkeys.sql
+supabase/migrations/0005_increase_upload_limits.sql
+supabase/migrations/0006_academic_coach_upgrade.sql
 ```
 
 This creates:
-- All tables (`profiles`, `courses`, `documents`, `generation_jobs`, `flashcards`, `review_logs`, `quizzes`, `quiz_questions`, `quiz_attempts`, `daily_usage`, `schedule_completions`)
+- Core tables (`profiles`, `courses`, `documents`, `generation_jobs`, `flashcards`, `review_logs`, `quizzes`, `quiz_questions`, `quiz_attempts`, `daily_generation_usage`, `schedule_completions`, `document_summaries`, `user_passkeys`)
+- Academic Coach upgrade tables (`ai_conversations`, `ai_messages`, `study_artifacts`, `mock_exams`, `user_achievements`, `user_notifications`) plus course module tagging (`documents.module_label`) and onboarding/notification preferences on `profiles`
 - Automatic `profiles` row creation trigger on user sign-up
 - Strict Row-Level Security (RLS) policies on every table
-- Private Storage bucket `lecture-pdfs` (20 MB limit, PDF-only) with per-user folder RLS policies
+- Private Storage bucket `lecture-pdfs` (up to 100 MB, PDF/PPT/PPTX/EPUB/TXT) with per-user folder RLS policies
 - Atomic `consume_daily_generation_quota` RPC for per-user daily AI generation limits
 
 In **Supabase Dashboard → Authentication → URL Configuration**, add:
