@@ -48,11 +48,12 @@ supabase/migrations/0003_document_summaries.sql
 supabase/migrations/0004_webauthn_passkeys.sql
 supabase/migrations/0005_increase_upload_limits.sql
 supabase/migrations/0006_academic_coach_upgrade.sql
+supabase/migrations/0007_learning_engine_mastery.sql
 ```
 
 This creates:
-- Core tables (`profiles`, `courses`, `documents`, `generation_jobs`, `flashcards`, `review_logs`, `quizzes`, `quiz_questions`, `quiz_attempts`, `daily_generation_usage`, `schedule_completions`, `document_summaries`, `user_passkeys`)
-- Academic Coach upgrade tables (`ai_conversations`, `ai_messages`, `study_artifacts`, `mock_exams`, `user_achievements`, `user_notifications`) plus course module tagging (`documents.module_label`) and onboarding/notification preferences on `profiles`
+- Core tables (`profiles`, `courses`, `documents`, `generation_jobs`, `flashcards`, `review_logs`, `quizzes`, `quiz_questions`, `quiz_attempts`, `daily_usage`, `schedule_completions`, `document_summaries`, `user_passkeys`)
+- Academic Coach & Learning Engine tables (`ai_conversations`, `ai_messages`, `study_artifacts`, `mock_exams`, `user_achievements`, `user_notifications`, `concept_mastery`, `mistake_logs`, `study_sessions`, `ai_response_cache`) plus course module tagging, cognitive quiz levels, and onboarding/notification preferences on `profiles`
 - Automatic `profiles` row creation trigger on user sign-up
 - Strict Row-Level Security (RLS) policies on every table
 - Private Storage bucket `lecture-pdfs` (up to 100 MB, PDF/PPT/PPTX/EPUB/TXT) with per-user folder RLS policies

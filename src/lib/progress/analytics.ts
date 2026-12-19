@@ -416,3 +416,119 @@ export function computeOverallMasteryPct(
   const sum = readinessList.reduce((acc, r) => acc + r.flashcardMasteryPct, 0);
   return Math.round(sum / readinessList.length);
 }
+
+export interface WeeklyImprovementDelta {
+  thisWeekRecallPct: number | null;
+  lastWeekRecallPct: number | null;
+  recallDeltaPct: number | null;
+  thisWeekQuizPct: number | null;
+  lastWeekQuizPct: number | null;
+  quizDeltaPct: number | null;
+  headline: string;
+  subtext: string;
+}
+
+/**
+ * Answers "Am I actually improving?" by comparing the last 7 days against
+ * the preceding 7 days using real flashcard recall logs and quiz attempts.
+ */
+export function computeWeeklyImprovementDelta(input: {
+  reviewLogs: Array<{ rating: 1 | 2 | 3 | 4; reviewed_at: string }>;
+  quizAttempts: Array<{
+    score: number;
+    total_questions: number;
+    completed_at: string;
+  }>;
+  now?: Date;
+}): WeeklyImprovementDelta {
+  const nowMs = (input.now ?? new Date()).getTime();
+  const oneWeekMs = 7 * 86_400_000;
+  const thisWeekStart = nowMs - oneWeekMs;
+  const lastWeekStart = nowMs - 2 * oneWeekMs;
+
+  let curRevGood = 0;
+  let curRevTot = 0;
+  let prevRevGood = 0;
+  let prevRevTot = 0;
+
+  for (const r of input.reviewLogs) {
+    const ms = new Date(r.reviewed_at).getTime();
+    if (ms >= thisWeekStart) {
+      curRevTot += 1;
+      if (r.rating >= 3) curRevGood += 1;
+    } else if (ms >= lastWeekStart) {
+      prevRevTot += 1;
+      if (r.rating >= 3) prevRevGood += 1;
+    }
+  }
+
+  let curQuizC = 0;
+  let curQuizT = 0;
+  let prevQuizC = 0;
+  let prevQuizT = 0;
+
+  for (const a of input.quizAttempts) {
+    const ms = new Date(a.completed_at).getTime();
+    if (ms >= thisWeekStart) {
+      curQuizC += a.score;
+      curQuizT += a.total_questions;
+    } else if (ms >= lastWeekStart) {
+      prevQuizC += a.score;
+      prevQuizT += a.total_questions;
+    }
+  }
+
+  const thisWeekRecallPct =
+    curRevTot > 0 ? Math.round((curRevGood / curRevTot) * 100) : null;
+  const lastWeekRecallPct =
+    prevRevTot > 0 ? Math.round((prevRevGood / prevRevTot) * 100) : null;
+  const recallDeltaPct =
+    thisWeekRecallPct !== null && lastWeekRecallPct !== null
+      ? thisWeekRecallPct - lastWeekRecallPct
+      : null;
+
+  const thisWeekQuizPct =
+    curQuizT > 0 ? Math.round((curQuizC / curQuizT) * 100) : null;
+  const lastWeekQuizPct =
+    prevQuizT > 0 ? Math.round((prevQuizC / prevQuizT) * 100) : null;
+  const quizDeltaPct =
+    thisWeekQuizPct !== null && lastWeekQuizPct !== null
+      ? thisWeekQuizPct - lastWeekQuizPct
+      : null;
+
+  let headline = "Keep building your baseline.";
+  let subtext =
+    "Complete spaced reviews and quizzes across two weeks to unlock week-over-week improvement trends.";
+
+  if (recallDeltaPct !== null && recallDeltaPct >= 3) {
+    headline = "Your recall is stronger than last week.";
+    subtext = `Flashcard recall climbed +${recallDeltaPct}% (${lastWeekRecallPct}% → ${thisWeekRecallPct}%).`;
+  } else if (quizDeltaPct !== null && quizDeltaPct >= 3) {
+    headline = "You're improving on applied questions.";
+    subtext = `Quiz accuracy improved +${quizDeltaPct}% (${lastWeekQuizPct}% → ${thisWeekQuizPct}%).`;
+  } else if (thisWeekRecallPct !== null && thisWeekRecallPct >= 80) {
+    headline = "You're ready to move to the next topic.";
+    subtext = `Strong ${thisWeekRecallPct}% recall over the last 7 days.`;
+  } else if (
+    (recallDeltaPct !== null && recallDeltaPct <= -5) ||
+    (quizDeltaPct !== null && quizDeltaPct <= -5)
+  ) {
+    headline = "A quick reset on weak topics will lift your score.";
+    subtext =
+      "Recent accuracy dipped slightly — use Learn This Topic or Review Weak Topics to reinforce tricky concepts.";
+  } else if (curRevTot > 0 || curQuizT > 0) {
+    headline = "Steady progress this week.";
+    subtext = `Logged ${curRevTot} reviews and ${curQuizT} quiz questions over the last 7 days.`;
+  }
+
+  return {
+    thisWeekRecallPct,
+    lastWeekRecallPct,
+    recallDeltaPct,
+    thisWeekQuizPct,
+    lastWeekQuizPct,
+    quizDeltaPct,
+    headline,
+    subtext,
+  };
+}

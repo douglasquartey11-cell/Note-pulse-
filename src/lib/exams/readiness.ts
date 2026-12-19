@@ -98,12 +98,26 @@ export interface TopicReadinessItem {
   status: "strong" | "needs_work" | "critical";
 }
 
+export interface AdaptiveExamPlanDay {
+  dayNumber: number;
+  title: string;
+  focusType: "weak_topic" | "topic_review" | "mixed_practice" | "mock_exam" | "final_review";
+  minutes: number;
+  reason: string;
+}
+
 export interface CourseExamReadiness {
   courseId: string;
   courseTitle: string;
   examDate: string | null;
   daysRemaining: number | null;
   readinessPct: number;
+  knowledgePct: number;
+  recallPct: number;
+  applicationPct: number | null;
+  confidencePct: number;
+  weakTopicsCount: number;
+  calculationExplanation: string;
   topicCoveragePct: number;
   flashcardMasteryPct: number;
   quizAccuracyPct: number | null;
@@ -323,12 +337,44 @@ export function computeExamReadiness(input: {
           ? "Solid progress. Focus on your Needs Work and Critical topics next."
           : "Early stage — review flashcards and take a short diagnostic mock exam to build momentum.";
 
+  const weakTopicsCount = criticalTopics.length + needsWorkTopics.length;
+  const applicationPct =
+    quizAccuracyPct !== null && mockExamAveragePct !== null
+      ? Math.round(quizAccuracyPct * 0.55 + mockExamAveragePct * 0.45)
+      : quizAccuracyPct !== null
+        ? quizAccuracyPct
+        : mockExamAveragePct;
+  const knowledgePct = Math.round(
+    topicCoveragePct * 0.4 + flashcardMasteryPct * 0.6
+  );
+  const recallPct = flashcardMasteryPct;
+  const confidencePct =
+    applicationPct !== null
+      ? Math.round(recallPct * 0.5 + applicationPct * 0.5)
+      : recallPct;
+
+  const activeSignals: string[] = [];
+  if (totalCards > 0) activeSignals.push("FSRS flashcard mastery (40%)");
+  if (quizAccuracyPct !== null) activeSignals.push("quiz accuracy (30%)");
+  if (mockExamAveragePct !== null) activeSignals.push("mock exam scores (20%)");
+  if (docCount > 0) activeSignals.push("lecture coverage (10%)");
+  const calculationExplanation =
+    activeSignals.length > 0
+      ? `Calculated from your actual ${activeSignals.join(", ")} — scaled to available study signals so new courses stay fair.`
+      : "Upload lectures and complete reviews or quizzes to calculate exam readiness from real data.";
+
   return {
     courseId: input.courseId,
     courseTitle: input.courseTitle,
     examDate: input.examDate,
     daysRemaining,
     readinessPct,
+    knowledgePct,
+    recallPct,
+    applicationPct,
+    confidencePct,
+    weakTopicsCount,
+    calculationExplanation,
     topicCoveragePct,
     flashcardMasteryPct,
     quizAccuracyPct,
@@ -339,6 +385,123 @@ export function computeExamReadiness(input: {
     criticalTopics,
     summaryNote,
   };
+}
+
+/**
+ * Builds a deterministic, adaptive Day-by-Day Exam Plan (Day 1..N, max 14 days)
+ * prioritizing Critical and Needs Work topics, inserting Mixed Practice and a
+ * Timed Mock Exam, and leaving the final day for calm spaced review.
+ */
+export function buildAdaptiveExamStudyPlan(input: {
+  readiness: CourseExamReadiness;
+  overrideDays?: number | null;
+  customTopics?: string[];
+}): AdaptiveExamPlanDay[] {
+  const rawDays =
+    typeof input.overrideDays === "number" && input.overrideDays >= 1
+      ? input.overrideDays
+      : input.readiness.daysRemaining !== null && input.readiness.daysRemaining >= 1
+        ? input.readiness.daysRemaining
+        : 7;
+
+  const totalDays = Math.min(14, Math.max(2, Math.floor(rawDays)));
+  const dailyMins = Math.max(20, input.readiness.recommendedDailyMinutes);
+
+  const customList = (input.customTopics ?? [])
+    .map((t) => t.trim())
+    .filter((t) => t.length > 0);
+
+  const orderedTopics: Array<{ name: string; isWeak: boolean; masteryPct: number }> = [
+    ...customList.map((name) => ({ name, isWeak: true, masteryPct: 45 })),
+    ...input.readiness.criticalTopics.map((t) => ({
+      name: t.name,
+      isWeak: true,
+      masteryPct: t.masteryPct,
+    })),
+    ...input.readiness.needsWorkTopics.map((t) => ({
+      name: t.name,
+      isWeak: true,
+      masteryPct: t.masteryPct,
+    })),
+    ...input.readiness.strongTopics.map((t) => ({
+      name: t.name,
+      isWeak: false,
+      masteryPct: t.masteryPct,
+    })),
+  ];
+
+  // Deduplicate by lowercase name while keeping priority order
+  const seen = new Set<string>();
+  const uniqueTopics = orderedTopics.filter((t) => {
+    const key = t.name.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  const plan: AdaptiveExamPlanDay[] = [];
+  let topicCursor = 0;
+
+  for (let day = 1; day <= totalDays; day++) {
+    if (day === totalDays) {
+      plan.push({
+        dayNumber: day,
+        title: "Light Spaced Review & Formula Check",
+        focusType: "final_review",
+        minutes: Math.min(dailyMins, 30),
+        reason: "Final-day calm recall & formula sweep — avoid heavy cramming.",
+      });
+      continue;
+    }
+
+    if (totalDays >= 4 && day === totalDays - 1) {
+      plan.push({
+        dayNumber: day,
+        title: `${input.readiness.courseTitle} — Timed Mock Exam`,
+        focusType: "mock_exam",
+        minutes: Math.min(90, Math.max(30, dailyMins)),
+        reason: "Simulate real exam timing and check any last weak spots.",
+      });
+      continue;
+    }
+
+    if (day % 4 === 0) {
+      plan.push({
+        dayNumber: day,
+        title: "Interleaved Mixed Practice",
+        focusType: "mixed_practice",
+        minutes: Math.min(45, dailyMins),
+        reason: "Mix questions across all covered topics to practice method selection.",
+      });
+      continue;
+    }
+
+    if (uniqueTopics.length > 0) {
+      const target = uniqueTopics[topicCursor % uniqueTopics.length];
+      topicCursor += 1;
+      plan.push({
+        dayNumber: day,
+        title: target.name,
+        focusType: target.isWeak ? "weak_topic" : "topic_review",
+        minutes: target.isWeak
+          ? Math.min(60, Math.round((dailyMins * 1.1) / 5) * 5)
+          : Math.max(20, Math.round((dailyMins * 0.8) / 5) * 5),
+        reason: target.isWeak
+          ? `Allocated extra time (${target.masteryPct}% mastery) — focus on Learn Topic + mistakes.`
+          : `Maintenance review (${target.masteryPct}% mastery) to keep recall sharp.`,
+      });
+    } else {
+      plan.push({
+        dayNumber: day,
+        title: `${input.readiness.courseTitle} — Core Concept Review`,
+        focusType: "topic_review",
+        minutes: dailyMins,
+        reason: "Upload lecture notes to populate topic-specific daily sessions.",
+      });
+    }
+  }
+
+  return plan;
 }
 
 function normalizeText(value: string): string {

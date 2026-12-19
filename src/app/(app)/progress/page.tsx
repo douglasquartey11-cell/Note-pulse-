@@ -10,9 +10,11 @@ import {
 import {
   buildStudyActivityHeatmap,
   computeOverallMasteryPct,
+  computeWeeklyImprovementDelta,
   evaluateMilestoneAchievements,
   type MilestoneAchievement,
   type StudyHeatmapDay,
+  type WeeklyImprovementDelta,
 } from "@/lib/progress/analytics";
 import { ProgressHub } from "@/components/progress/progress-hub";
 
@@ -33,6 +35,17 @@ export default async function ProgressPage() {
   let heatmapDays: StudyHeatmapDay[] = [];
   let courseReadiness: CourseExamReadiness[] = [];
   let achievements: MilestoneAchievement[] = [];
+  let improvementDelta: WeeklyImprovementDelta = {
+    thisWeekRecallPct: null,
+    lastWeekRecallPct: null,
+    recallDeltaPct: null,
+    thisWeekQuizPct: null,
+    lastWeekQuizPct: null,
+    quizDeltaPct: null,
+    headline: "Keep building your baseline.",
+    subtext:
+      "Complete spaced reviews and quizzes across two weeks to unlock week-over-week improvement trends.",
+  };
 
   if (isSupabaseConfigured()) {
     const supabase = await createClient();
@@ -78,7 +91,7 @@ export default async function ProgressPage() {
           .eq("user_id", user.id),
         supabase
           .from("review_logs")
-          .select("reviewed_at")
+          .select("rating, reviewed_at")
           .eq("user_id", user.id)
           .gte("reviewed_at", ninetyOneDaysAgoIso)
           .limit(5000),
@@ -140,7 +153,10 @@ export default async function ProgressPage() {
           due_at: string;
         }> | null) ?? [];
       const recentReviews =
-        (recentReviewsRes.data as Array<{ reviewed_at: string }> | null) ?? [];
+        (recentReviewsRes.data as Array<{
+          rating: 1 | 2 | 3 | 4;
+          reviewed_at: string;
+        }> | null) ?? [];
       const attempts =
         (attemptsRes.data as Array<{
           course_id: string;
@@ -214,6 +230,11 @@ export default async function ProgressPage() {
       );
 
       overallMasteryPct = computeOverallMasteryPct(courseReadiness);
+      improvementDelta = computeWeeklyImprovementDelta({
+        reviewLogs: recentReviews,
+        quizAttempts: attempts,
+        now,
+      });
 
       const hasCompletedCourse = courses.some((course) => {
         const courseCards = cards.filter((c) => c.course_id === course.id);
@@ -288,6 +309,7 @@ export default async function ProgressPage() {
       heatmapDays={heatmapDays}
       courseReadiness={courseReadiness}
       achievements={achievements}
+      improvementDelta={improvementDelta}
     />
   );
 }

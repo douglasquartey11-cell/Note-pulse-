@@ -178,13 +178,13 @@ export default async function HomePage() {
             </p>
 
             <h1 className="type-h1 text-[#070141]">
-              Your notes. Your study plan. Your exam advantage.
+              Stop rereading. Start remembering.
             </h1>
 
             <p className="type-body max-w-xl text-[#46507a]">
-              Turn lecture PDFs and PowerPoints into personalized flashcards,
-              quizzes, summaries, and revision plans — built strictly from your
-              own course material.
+              Upload your lecture notes and let NotePulse turn them into a
+              personalized study system that teaches you, tests you, finds your
+              weak areas, and tells you what to study next.
             </p>
 
             <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center">

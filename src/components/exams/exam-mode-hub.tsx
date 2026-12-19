@@ -19,12 +19,13 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-import type {
-  CourseExamReadiness,
-  MockExamDifficulty,
-  MockExamQuestionType,
-  MockExamRecord,
-  PastPaperAnalysisPayload,
+import {
+  buildAdaptiveExamStudyPlan,
+  type CourseExamReadiness,
+  type MockExamDifficulty,
+  type MockExamQuestionType,
+  type MockExamRecord,
+  type PastPaperAnalysisPayload,
 } from "@/lib/exams/readiness";
 import type { StudyArtifactRecord } from "@/lib/tutor/modes";
 import { MockExamRunner } from "@/components/exams/mock-exam-runner";
@@ -109,6 +110,8 @@ export function ExamModeHub({
   const [pastPaperFile, setPastPaperFile] = useState<File | null>(null);
   const [analyzingPaper, setAnalyzingPaper] = useState(false);
   const [paperError, setPaperError] = useState<string | null>(null);
+  const [customExamTopicsInput, setCustomExamTopicsInput] = useState("");
+  const [customDaysInput, setCustomDaysInput] = useState<string>("");
 
   const courseById = useMemo(
     () => new Map(courses.map((c) => [c.id, c])),
@@ -132,6 +135,21 @@ export function ExamModeHub({
     () => analyses.find((a) => a.id === activeAnalysisId) ?? analyses[0] ?? null,
     [analyses, activeAnalysisId]
   );
+
+  const adaptiveExamPlan = useMemo(() => {
+    if (!activeReadiness) return [];
+    const parsedDays = Number(customDaysInput);
+    const customTopics = customExamTopicsInput
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    return buildAdaptiveExamStudyPlan({
+      readiness: activeReadiness,
+      overrideDays:
+        Number.isFinite(parsedDays) && parsedDays >= 2 ? parsedDays : null,
+      customTopics,
+    });
+  }, [activeReadiness, customDaysInput, customExamTopicsInput]);
 
   function toggleQuestionType(type: MockExamQuestionType) {
     setSelectedTypes((prev) => {
@@ -495,58 +513,122 @@ export function ExamModeHub({
               </div>
             </section>
 
-            {/* Key Metrics */}
-            <section className="panel grid grid-cols-2 gap-3.5">
-              <div className="rounded-xl border border-border bg-surface-muted/40 p-3.5">
-                <p className="text-xs font-semibold text-ink-muted">
-                  Topic coverage
-                </p>
-                <p className="mt-1 text-2xl font-bold text-ink">
-                  {activeReadiness.topicCoveragePct}%
-                </p>
-                <p className="mt-0.5 text-[11px] text-ink-muted">
-                  Lectures with study cards
-                </p>
+            {/* Transparent Readiness Breakdown */}
+            <section className="panel flex flex-col justify-between space-y-3">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-2">
+                <div className="rounded-xl border border-border bg-surface-muted/40 p-3">
+                  <p className="text-xs font-semibold text-ink-muted">Knowledge</p>
+                  <p className="mt-1 text-2xl font-bold text-ink">
+                    {activeReadiness.knowledgePct}%
+                  </p>
+                </div>
+                <div className="rounded-xl border border-border bg-surface-muted/40 p-3">
+                  <p className="text-xs font-semibold text-ink-muted">Recall</p>
+                  <p className="mt-1 text-2xl font-bold text-ink">
+                    {activeReadiness.recallPct}%
+                  </p>
+                </div>
+                <div className="rounded-xl border border-border bg-surface-muted/40 p-3">
+                  <p className="text-xs font-semibold text-ink-muted">
+                    Application
+                  </p>
+                  <p className="mt-1 text-2xl font-bold text-ink">
+                    {activeReadiness.applicationPct !== null
+                      ? `${activeReadiness.applicationPct}%`
+                      : "—"}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-border bg-surface-muted/40 p-3">
+                  <p className="text-xs font-semibold text-ink-muted">
+                    Confidence
+                  </p>
+                  <p className="mt-1 text-2xl font-bold text-ink">
+                    {activeReadiness.confidencePct}%
+                  </p>
+                </div>
+                <div className="rounded-xl border border-border bg-surface-muted/40 p-3">
+                  <p className="text-xs font-semibold text-ink-muted">
+                    Weak Topics
+                  </p>
+                  <p className="mt-1 text-2xl font-bold text-rose-600">
+                    {activeReadiness.weakTopicsCount}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-border bg-surface-muted/40 p-3">
+                  <p className="text-xs font-semibold text-ink-muted">
+                    Daily Pace
+                  </p>
+                  <p className="mt-1 text-2xl font-bold text-primary">
+                    {activeReadiness.recommendedDailyMinutes}m
+                  </p>
+                </div>
               </div>
-              <div className="rounded-xl border border-border bg-surface-muted/40 p-3.5">
-                <p className="text-xs font-semibold text-ink-muted">
-                  Card mastery
-                </p>
-                <p className="mt-1 text-2xl font-bold text-ink">
-                  {activeReadiness.flashcardMasteryPct}%
-                </p>
-                <p className="mt-0.5 text-[11px] text-ink-muted">
-                  FSRS spaced retention
-                </p>
-              </div>
-              <div className="rounded-xl border border-border bg-surface-muted/40 p-3.5">
-                <p className="text-xs font-semibold text-ink-muted">
-                  Quiz accuracy
-                </p>
-                <p className="mt-1 text-2xl font-bold text-ink">
-                  {activeReadiness.quizAccuracyPct !== null
-                    ? `${activeReadiness.quizAccuracyPct}%`
-                    : "—"}
-                </p>
-                <p className="mt-0.5 text-[11px] text-ink-muted">
-                  {activeReadiness.mockExamAveragePct !== null
-                    ? `Mock avg: ${activeReadiness.mockExamAveragePct}%`
-                    : "Take a quiz or mock"}
-                </p>
-              </div>
-              <div className="rounded-xl border border-border bg-surface-muted/40 p-3.5">
-                <p className="text-xs font-semibold text-ink-muted">
-                  Recommended pace
-                </p>
-                <p className="mt-1 text-2xl font-bold text-primary">
-                  {activeReadiness.recommendedDailyMinutes}m
-                </p>
-                <p className="mt-0.5 text-[11px] text-ink-muted">
-                  Suggested per day
-                </p>
-              </div>
+              <p className="rounded-lg border border-border/70 bg-surface-muted/35 px-3 py-2 text-[11px] leading-relaxed text-ink-muted">
+                <strong className="font-semibold text-ink">How this is calculated:</strong>{" "}
+                {activeReadiness.calculationExplanation}
+              </p>
             </section>
           </div>
+
+          {/* Adaptive Day-by-Day Exam Study Plan */}
+          <section className="panel space-y-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <h2 className="text-base font-bold text-ink">
+                  Adaptive Day-by-Day Exam Plan
+                </h2>
+                <p className="mt-0.5 text-xs text-ink-muted">
+                  Automatically prioritizes weak areas, inserts mixed practice &amp; mock exams, and adjusts as your mastery improves.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  type="text"
+                  value={customExamTopicsInput}
+                  onChange={(e) => setCustomExamTopicsInput(e.target.value)}
+                  placeholder="Optional exam topics (comma-separated)..."
+                  aria-label="Optional exam topics"
+                  className="input-field !h-9 !w-64 text-xs"
+                />
+                <input
+                  type="number"
+                  min={2}
+                  max={14}
+                  value={customDaysInput}
+                  onChange={(e) => setCustomDaysInput(e.target.value)}
+                  placeholder={
+                    activeReadiness.daysRemaining
+                      ? `${Math.min(14, Math.max(2, activeReadiness.daysRemaining))}d`
+                      : "7d"
+                  }
+                  aria-label="Days until exam override"
+                  className="input-field !h-9 !w-20 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              {adaptiveExamPlan.map((day) => (
+                <div
+                  key={day.dayNumber}
+                  className="rounded-xl border border-border bg-surface-muted/35 p-3.5 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-primary">
+                      Day {day.dayNumber}
+                    </span>
+                    <span className="rounded-full bg-surface px-2 py-0.5 text-[11px] font-semibold text-ink-muted">
+                      {day.minutes} min
+                    </span>
+                  </div>
+                  <p className="text-sm font-bold text-ink">{day.title}</p>
+                  <p className="text-xs leading-relaxed text-ink-muted">
+                    {day.reason}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </section>
 
           {/* Strong / Needs Work / Critical Breakdown */}
           <div className="grid gap-5 md:grid-cols-3">

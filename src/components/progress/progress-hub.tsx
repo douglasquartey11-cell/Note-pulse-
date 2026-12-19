@@ -18,6 +18,7 @@ import type { CourseExamReadiness } from "@/lib/exams/readiness";
 import type {
   MilestoneAchievement,
   StudyHeatmapDay,
+  WeeklyImprovementDelta,
 } from "@/lib/progress/analytics";
 
 interface ProgressHubProps {
@@ -33,6 +34,7 @@ interface ProgressHubProps {
   heatmapDays: StudyHeatmapDay[];
   courseReadiness: CourseExamReadiness[];
   achievements: MilestoneAchievement[];
+  improvementDelta: WeeklyImprovementDelta;
 }
 
 const HEATMAP_CELL_CLASSES: Record<StudyHeatmapDay["level"], string> = {
@@ -56,6 +58,7 @@ export function ProgressHub({
   heatmapDays,
   courseReadiness,
   achievements,
+  improvementDelta,
 }: ProgressHubProps) {
   const [selectedDay, setSelectedDay] = useState<StudyHeatmapDay | null>(
     heatmapDays[heatmapDays.length - 1] ?? null
@@ -94,6 +97,72 @@ export function ProgressHub({
           </Link>
         </div>
       </header>
+
+      {/* "Am I actually improving?" Trend Card */}
+      <section
+        aria-label="Weekly improvement trend"
+        className="panel flex flex-col gap-4 border-l-4 border-l-primary sm:flex-row sm:items-center sm:justify-between"
+      >
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-primary">
+            Am I actually improving?
+          </p>
+          <h2 className="mt-1 text-lg font-bold text-ink">
+            {improvementDelta.headline}
+          </h2>
+          <p className="mt-0.5 text-xs text-ink-muted">
+            {improvementDelta.subtext}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2.5 shrink-0">
+          <div className="rounded-xl border border-border bg-surface-muted/45 px-3.5 py-2 text-xs">
+            <span className="block text-[10px] font-semibold uppercase text-ink-muted">
+              7d Recall
+            </span>
+            <span className="font-bold text-ink">
+              {improvementDelta.thisWeekRecallPct !== null
+                ? `${improvementDelta.thisWeekRecallPct}%`
+                : "—"}
+              {improvementDelta.recallDeltaPct !== null && (
+                <span
+                  className={`ml-1.5 ${
+                    improvementDelta.recallDeltaPct >= 0
+                      ? "text-emerald-600"
+                      : "text-rose-600"
+                  }`}
+                >
+                  ({improvementDelta.recallDeltaPct >= 0 ? "+" : ""}
+                  {improvementDelta.recallDeltaPct}%)
+                </span>
+              )}
+            </span>
+          </div>
+
+          <div className="rounded-xl border border-border bg-surface-muted/45 px-3.5 py-2 text-xs">
+            <span className="block text-[10px] font-semibold uppercase text-ink-muted">
+              7d Quiz Acc.
+            </span>
+            <span className="font-bold text-ink">
+              {improvementDelta.thisWeekQuizPct !== null
+                ? `${improvementDelta.thisWeekQuizPct}%`
+                : "—"}
+              {improvementDelta.quizDeltaPct !== null && (
+                <span
+                  className={`ml-1.5 ${
+                    improvementDelta.quizDeltaPct >= 0
+                      ? "text-emerald-600"
+                      : "text-rose-600"
+                  }`}
+                >
+                  ({improvementDelta.quizDeltaPct >= 0 ? "+" : ""}
+                  {improvementDelta.quizDeltaPct}%)
+                </span>
+              )}
+            </span>
+          </div>
+        </div>
+      </section>
 
       {/* Top 5 KPI Cards */}
       <section
