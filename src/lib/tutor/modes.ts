@@ -40,7 +40,114 @@ export const TEACHING_MODES: TeachingModeMeta[] = [
   },
 ];
 
+export type ExplanationLevel =
+  | "simple"
+  | "detailed"
+  | "analogy"
+  | "worked_example"
+  | "mathematical"
+  | "test_me";
+
+export const EXPLANATION_LEVELS: Array<{
+  value: ExplanationLevel;
+  label: string;
+  shortLabel: string;
+  description: string;
+}> = [
+  {
+    value: "simple",
+    label: "Simple Explanation",
+    shortLabel: "Simple",
+    description: "Clear plain-language intuition without heavy jargon.",
+  },
+  {
+    value: "detailed",
+    label: "Detailed Explanation",
+    shortLabel: "Detailed",
+    description: "Thorough academic breakdown with key mechanisms and edge cases.",
+  },
+  {
+    value: "analogy",
+    label: "Analogy",
+    shortLabel: "Analogy",
+    description: "Memorable everyday analogy that builds intuitive understanding.",
+  },
+  {
+    value: "worked_example",
+    label: "Worked Example",
+    shortLabel: "Worked Example",
+    description: "Step-by-step practical or numerical walkthrough.",
+  },
+  {
+    value: "mathematical",
+    label: "Mathematical Explanation",
+    shortLabel: "Mathematical",
+    description: "Equations, derivations, symbols, and units explained step-by-step.",
+  },
+  {
+    value: "test_me",
+    label: "Test Me",
+    shortLabel: "Test Me",
+    description: "Brief guidance plus a quick self-check question.",
+  },
+];
+
+export const TUTOR_QUICK_ACTIONS: Array<{
+  label: string;
+  mode: TeachingMode;
+  promptTemplate: string;
+}> = [
+  {
+    label: "Teach me this topic",
+    mode: "socratic",
+    promptTemplate:
+      "Teach me the core topic in these notes step by step, checking my understanding along the way.",
+  },
+  {
+    label: "Explain simply",
+    mode: "beginner",
+    promptTemplate: "Explain the main concept in these notes simply with zero jargon.",
+  },
+  {
+    label: "Give me an analogy",
+    mode: "beginner",
+    promptTemplate:
+      "Give me a clear real-world analogy for the hardest concept in these notes.",
+  },
+  {
+    label: "Show me an example",
+    mode: "professor",
+    promptTemplate:
+      "Walk me through a concrete worked example grounded in these notes.",
+  },
+  {
+    label: "Show the mathematics",
+    mode: "professor",
+    promptTemplate:
+      "Show the key equations and mathematical reasoning from these notes step by step.",
+  },
+  {
+    label: "Test me",
+    mode: "socratic",
+    promptTemplate:
+      "Ask me one probing question from these notes to test my understanding — don't reveal the answer yet.",
+  },
+  {
+    label: "Help me solve this",
+    mode: "socratic",
+    promptTemplate:
+      "Guide me step by step with hints to solve a typical exam problem from these notes.",
+  },
+  {
+    label: "I don't understand",
+    mode: "socratic",
+    promptTemplate:
+      "I don't understand the core idea in this lecture. Start from the basics and guide me with a simple question.",
+  },
+];
+
 export interface TutorCitation {
+  document_id?: string | null;
   document_name: string;
   page_number: number;
   excerpt: string;
@@ -52,6 +159,8 @@ export interface TutorMessageRecord {
   content: string;
   citations: TutorCitation[];
   teaching_mode?: TeachingMode | null;
+  confidence?: "high" | "medium" | "low";
+  confidence_note?: string;
   follow_up_prompts?: string[];
   created_at: string;
 }
@@ -72,6 +181,12 @@ export interface ExplainThisPayload {
   example: string;
   remember: string;
   source: string;
+  check_question?: {
+    question: string;
+    options: string[];
+    correct_index: number;
+    explanation: string;
+  } | null;
 }
 
 export interface FormulaVariable {

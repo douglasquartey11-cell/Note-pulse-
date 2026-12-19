@@ -20,6 +20,7 @@ import {
   MessageSquareText,
   SlidersHorizontal,
   Sun,
+  Timer,
   X,
 } from "lucide-react";
 import { signOutAction } from "@/app/(auth)/actions";
@@ -38,6 +39,7 @@ const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: Sun },
   { href: "/courses", label: "My Courses", icon: FolderKanban },
   { href: "/learn", label: "Learn Topic", icon: Compass },
+  { href: "/session", label: "Focus Session", icon: Timer },
   { href: "/study", label: "Study", icon: BookOpen },
   { href: "/flashcards", label: "Flashcards", icon: Layers },
   { href: "/quizzes", label: "Quizzes", icon: ClipboardCheck },
@@ -58,6 +60,7 @@ const MOBILE_PRIMARY_TABS = [
 
 const MOBILE_MORE_LINKS = [
   { href: "/learn", label: "Learn This Topic", icon: Compass },
+  { href: "/session", label: "Focus Study Session", icon: Timer },
   { href: "/tutor", label: "Ask NotePulse Tutor", icon: MessageSquareText },
   { href: "/quizzes", label: "Quizzes", icon: ClipboardCheck },
   { href: "/exams", label: "Exam Mode & Mock Exams", icon: GraduationCap },

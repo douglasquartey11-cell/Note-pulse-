@@ -36,6 +36,7 @@ const PROTECTED_PREFIXES = [
   "/flashcards",
   "/study",
   "/learn",
+  "/session",
   "/quizzes",
   "/exams",
   "/summarize",

@@ -10,15 +10,19 @@ import {
   MessageSquarePlus,
   Send,
   AlertCircle,
+  ShieldAlert,
+  ShieldCheck,
   Upload,
 } from "lucide-react";
 import type { TeachingMode } from "@/types/database";
 import {
   TEACHING_MODES,
+  TUTOR_QUICK_ACTIONS,
   type TutorCitation,
   type TutorConversationRecord,
   type TutorMessageRecord,
 } from "@/lib/tutor/modes";
+import { SourceViewerModal } from "@/components/ui/source-viewer-modal";
 
 export interface TutorCourseOption {
   id: string;
@@ -86,6 +90,10 @@ export function StudyTutorHub({
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [quota, setQuota] = useState(initialQuota);
+  const [sourceModal, setSourceModal] = useState<{
+    documentId: string;
+    page: number;
+  } | null>(null);
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
@@ -160,9 +168,11 @@ export function StudyTutorHub({
     setError(null);
   }
 
-  async function askQuestion(questionText: string) {
+  async function askQuestion(questionText: string, modeOverride?: TeachingMode) {
     const trimmed = questionText.trim();
     if (!trimmed || loading) return;
+    const activeMode = modeOverride ?? teachingMode;
+    if (modeOverride) setTeachingMode(modeOverride);
 
     if (!selectedCourseId) {
       setError("Create a course and upload lecture notes first.");
@@ -184,7 +194,7 @@ export function StudyTutorHub({
       role: "user",
       content: trimmed,
       citations: [],
-      teaching_mode: teachingMode,
+      teaching_mode: activeMode,
       created_at: new Date().toISOString(),
     };
 
@@ -200,7 +210,7 @@ export function StudyTutorHub({
           question: trimmed,
           courseId: selectedCourseId,
           documentId: selectedDocumentId || null,
-          teachingMode,
+          teachingMode: activeMode,
           conversationId: activeConversationId,
           history: messages.slice(-6).map((m) => ({
             role: m.role,
@@ -211,6 +221,8 @@ export function StudyTutorHub({
 
       const data = (await res.json()) as {
         answer?: string;
+        confidence?: "high" | "medium" | "low";
+        confidenceNote?: string;
         citations?: TutorCitation[];
         followUpPrompts?: string[];
         conversationId?: string | null;
@@ -232,8 +244,10 @@ export function StudyTutorHub({
         id: `local-ai-${Date.now()}`,
         role: "assistant",
         content: data.answer,
+        confidence: data.confidence ?? "high",
+        confidence_note: data.confidenceNote,
         citations: Array.isArray(data.citations) ? data.citations : [],
-        teaching_mode: teachingMode,
+        teaching_mode: activeMode,
         follow_up_prompts: Array.isArray(data.followUpPrompts)
           ? data.followUpPrompts
           : [],
@@ -435,6 +449,25 @@ export function StudyTutorHub({
               );
             })}
           </div>
+          {/* 8 Socratic Student Quick Actions */}
+          <div className="pt-1">
+            <span className="mb-2 block text-xs font-semibold uppercase tracking-wider text-ink-muted">
+              Tutoring actions
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {TUTOR_QUICK_ACTIONS.map((act) => (
+                <button
+                  key={act.label}
+                  type="button"
+                  disabled={loading || courseDocs.length === 0}
+                  onClick={() => void askQuestion(act.promptTemplate, act.mode)}
+                  className="rounded-full border border-border bg-surface-muted/60 px-3 py-1 text-xs font-medium text-ink transition hover:border-primary/45 hover:bg-primary/5 hover:text-primary disabled:opacity-50"
+                >
+                  {act.label}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       </section>
 
@@ -499,15 +532,48 @@ export function StudyTutorHub({
                         : "border border-border bg-surface-muted/60 text-ink"
                     }`}
                   >
-                    {msg.role === "assistant" && msg.teaching_mode && (
-                      <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-primary">
-                        <span>
+                    {msg.role === "assistant" && (
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-primary">
                           {TEACHING_MODES.find(
                             (m) => m.value === msg.teaching_mode
                           )?.label ?? "NotePulse Tutor"}
                         </span>
+                        {msg.confidence && (
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                              msg.confidence === "high"
+                                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                                : msg.confidence === "medium"
+                                  ? "border-amber-200 bg-amber-50 text-amber-800"
+                                  : "border-rose-200 bg-rose-50 text-rose-800"
+                            }`}
+                          >
+                            {msg.confidence === "low" ? (
+                              <ShieldAlert className="h-3 w-3" aria-hidden="true" />
+                            ) : (
+                              <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                            )}
+                            {msg.confidence === "high"
+                              ? `HIGH CONFIDENCE${
+                                  msg.citations[0]
+                                    ? ` · Page ${msg.citations[0].page_number}`
+                                    : ""
+                                }`
+                              : msg.confidence === "medium"
+                                ? "MEDIUM CONFIDENCE"
+                                : "LOW CONFIDENCE"}
+                          </span>
+                        )}
                       </div>
                     )}
+                    {msg.role === "assistant" &&
+                      msg.confidence === "low" &&
+                      msg.confidence_note && (
+                        <p className="mb-2 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs text-rose-800">
+                          {msg.confidence_note}
+                        </p>
+                      )}
                     <div className="whitespace-pre-wrap break-words">
                       {msg.content}
                     </div>
@@ -524,15 +590,31 @@ export function StudyTutorHub({
                               key={`${cit.document_name}-${cit.page_number}-${idx}`}
                               className="rounded-lg border border-border/80 bg-surface px-2.5 py-2 text-xs"
                             >
-                              <div className="flex items-center gap-1.5 font-semibold text-primary">
-                                <FileText
-                                  className="h-3.5 w-3.5 shrink-0"
-                                  aria-hidden="true"
-                                />
-                                <span className="truncate">
-                                  Source: {cit.document_name} — Page{" "}
-                                  {cit.page_number}
-                                </span>
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex min-w-0 items-center gap-1.5 font-semibold text-primary">
+                                  <FileText
+                                    className="h-3.5 w-3.5 shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                  <span className="truncate">
+                                    Source: {cit.document_name} — Page{" "}
+                                    {cit.page_number}
+                                  </span>
+                                </div>
+                                {cit.document_id && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setSourceModal({
+                                        documentId: cit.document_id!,
+                                        page: cit.page_number,
+                                      })
+                                    }
+                                    className="shrink-0 rounded-md border border-primary/30 px-2 py-0.5 text-[11px] font-semibold text-primary hover:bg-primary/5"
+                                  >
+                                    View Source
+                                  </button>
+                                )}
                               </div>
                               {cit.excerpt && (
                                 <p className="mt-1 text-ink-muted">
@@ -677,6 +759,15 @@ export function StudyTutorHub({
           )}
         </aside>
       </div>
+
+      {sourceModal && (
+        <SourceViewerModal
+          open={Boolean(sourceModal)}
+          onClose={() => setSourceModal(null)}
+          documentId={sourceModal.documentId}
+          pageNumber={sourceModal.page}
+        />
+      )}
     </div>
   );
 }

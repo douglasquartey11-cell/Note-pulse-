@@ -262,6 +262,27 @@ export async function POST(request: Request) {
     );
   }
 
+  const docIdByName = new Map<string, string>();
+  for (const d of docs) {
+    docIdByName.set(d.file_name.toLowerCase(), d.id);
+  }
+
+  const enrichedCitations = tutorOutput.result.citations.map((cit) => {
+    const exactId = docIdByName.get(cit.document_name.toLowerCase());
+    const fallbackDoc =
+      exactId ??
+      docs.find((d) =>
+        d.file_name.toLowerCase().includes(cit.document_name.toLowerCase()) ||
+        cit.document_name.toLowerCase().includes(d.file_name.toLowerCase())
+      )?.id ??
+      docs[0]?.id ??
+      null;
+    return {
+      ...cit,
+      document_id: fallbackDoc,
+    };
+  });
+
   // Best-effort persistence if migration 0006 has been applied
   let activeConversationId: string | null = conversationId ?? null;
   let persisted = false;
@@ -310,7 +331,7 @@ export async function POST(request: Request) {
           conversation_id: activeConversationId,
           role: "assistant",
           content: tutorOutput.result.answer,
-          citations: tutorOutput.result.citations,
+          citations: enrichedCitations,
           teaching_mode: teachingMode,
         },
       ]);
@@ -322,7 +343,9 @@ export async function POST(request: Request) {
 
   return NextResponse.json({
     answer: tutorOutput.result.answer,
-    citations: tutorOutput.result.citations,
+    confidence: tutorOutput.result.confidence,
+    confidenceNote: tutorOutput.result.confidence_note,
+    citations: enrichedCitations,
     followUpPrompts: tutorOutput.result.follow_up_prompts,
     conversationId: activeConversationId,
     persisted,

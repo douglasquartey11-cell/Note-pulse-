@@ -1,9 +1,16 @@
+import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { getDailyGenerationLimit } from "@/lib/env";
-import { explainStudyConcept, TEACHING_MODE_VALUES } from "@/lib/ai/tutor";
+import {
+  explainStudyConcept,
+  EXPLANATION_LEVEL_VALUES,
+  TEACHING_MODE_VALUES,
+  type ExplainConceptResult,
+} from "@/lib/ai/tutor";
 import type { TeachingMode } from "@/types/database";
+import type { ExplanationLevel } from "@/lib/tutor/modes";
 
 export const maxDuration = 60;
 
@@ -13,7 +20,20 @@ const explainBodySchema = z.object({
   courseTitle: z.string().trim().max(160).optional(),
   sourceLabel: z.string().trim().min(1).max(200).default("Uploaded notes"),
   teachingMode: z.enum(TEACHING_MODE_VALUES).optional().default("beginner"),
+  explanationLevel: z
+    .enum(EXPLANATION_LEVEL_VALUES)
+    .optional()
+    .default("simple"),
 });
+
+function makeExplainCacheKey(
+  prompt: string,
+  teachingMode: string,
+  explanationLevel: string
+): string {
+  const raw = `explain:v2:${teachingMode}:${explanationLevel}:${prompt.trim().toLowerCase()}`;
+  return crypto.createHash("sha256").update(raw).digest("hex").slice(0, 48);
+}
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -38,6 +58,32 @@ export async function POST(request: Request) {
       { error: parsed.error.issues[0]?.message ?? "Invalid explain request." },
       { status: 400 }
     );
+  }
+
+  const cacheKey = makeExplainCacheKey(
+    parsed.data.prompt,
+    parsed.data.teachingMode,
+    parsed.data.explanationLevel
+  );
+
+  // 1. Check server-side AI cache first (zero extra AI cost & instant response)
+  try {
+    const { data: cached } = await supabase
+      .from("ai_response_cache")
+      .select("payload, model_used")
+      .eq("user_id", user.id)
+      .eq("cache_key", cacheKey)
+      .maybeSingle();
+
+    if (cached?.payload) {
+      return NextResponse.json({
+        explanation: cached.payload as ExplainConceptResult,
+        modelUsed: cached.model_used ?? "cached",
+        cached: true,
+      });
+    }
+  } catch {
+    // Cache table optional until migration 0007 runs
   }
 
   const dailyLimit = getDailyGenerationLimit();
@@ -75,11 +121,29 @@ export async function POST(request: Request) {
       courseTitle: parsed.data.courseTitle,
       sourceLabel: parsed.data.sourceLabel,
       teachingMode: parsed.data.teachingMode as TeachingMode,
+      explanationLevel: parsed.data.explanationLevel as ExplanationLevel,
     });
+
+    // Best-effort cache write
+    try {
+      await supabase.from("ai_response_cache").upsert(
+        {
+          user_id: user.id,
+          cache_key: cacheKey,
+          kind: "explanation",
+          payload: explanation as unknown as Record<string, unknown>,
+          model_used: modelUsed,
+        },
+        { onConflict: "user_id,cache_key" }
+      );
+    } catch {
+      // Optional cache
+    }
 
     return NextResponse.json({
       explanation,
       modelUsed,
+      cached: false,
       quota: {
         used: quota.used,
         remaining: quota.remaining,
@@ -92,7 +156,7 @@ export async function POST(request: Request) {
         error:
           err instanceof Error
             ? err.message
-            : "Could not generate an explanation right now. Please try again.",
+            : "We couldn't generate an explanation right now. Please try again.",
         quota: {
           used: quota.used,
           remaining: quota.remaining,

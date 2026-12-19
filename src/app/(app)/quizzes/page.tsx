@@ -7,6 +7,7 @@ import {
   type QuizDocumentOption,
   type QuizSummaryItem,
 } from "@/components/quizzes/quizzes-hub";
+import { InterleavedPracticePanel } from "@/components/quizzes/interleaved-practice-panel";
 
 export const metadata: Metadata = {
   title: "Quizzes",
@@ -131,16 +132,19 @@ export default async function QuizzesPage() {
   }
 
   return (
-    <QuizzesHub
-      initialQuizzes={quizzes}
-      courses={courses}
-      documents={documents}
-      initialJobs={jobs}
-      initialQuota={{
-        used,
-        remaining: Math.max(dailyLimit - used, 0),
-        limit: dailyLimit,
-      }}
-    />
+    <div className="space-y-5">
+      <InterleavedPracticePanel courses={courses} />
+      <QuizzesHub
+        initialQuizzes={quizzes}
+        courses={courses}
+        documents={documents}
+        initialJobs={jobs}
+        initialQuota={{
+          used,
+          remaining: Math.max(dailyLimit - used, 0),
+          limit: dailyLimit,
+        }}
+      />
+    </div>
   );
 }

@@ -5,14 +5,20 @@ import Link from "next/link";
 import {
   AlertCircle,
   BookOpen,
+  CheckCircle2,
   FileText,
   GraduationCap,
   Lightbulb,
   MessageSquareText,
   X,
+  XCircle,
 } from "lucide-react";
 import type { TeachingMode } from "@/types/database";
-import { TEACHING_MODES, type ExplainThisPayload } from "@/lib/tutor/modes";
+import {
+  EXPLANATION_LEVELS,
+  type ExplanationLevel,
+  type ExplainThisPayload,
+} from "@/lib/tutor/modes";
 
 interface ExplainThisDrawerProps {
   open: boolean;
@@ -24,6 +30,22 @@ interface ExplainThisDrawerProps {
   sourceLabel: string;
 }
 
+const OPTION_LETTERS = ["A", "B", "C", "D"] as const;
+
+function levelToTeachingMode(level: ExplanationLevel): TeachingMode {
+  switch (level) {
+    case "simple":
+    case "analogy":
+      return "beginner";
+    case "detailed":
+    case "worked_example":
+    case "mathematical":
+      return "professor";
+    case "test_me":
+      return "socratic";
+  }
+}
+
 export function ExplainThisDrawer({
   open,
   onClose,
@@ -33,19 +55,23 @@ export function ExplainThisDrawer({
   courseTitle,
   sourceLabel,
 }: ExplainThisDrawerProps) {
-  const [mode, setMode] = useState<TeachingMode>("beginner");
-  const [cache, setCache] = useState<Partial<Record<TeachingMode, ExplainThisPayload>>>({});
+  const [level, setLevel] = useState<ExplanationLevel>("simple");
+  const [cache, setCache] = useState<
+    Partial<Record<ExplanationLevel, ExplainThisPayload>>
+  >({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [testMePick, setTestMePick] = useState<number | null>(null);
 
   // Reset cache whenever the underlying concept changes
   useEffect(() => {
     setCache({});
     setError(null);
+    setTestMePick(null);
   }, [prompt, answer, sourceLabel]);
 
   const fetchExplanation = useCallback(
-    async (targetMode: TeachingMode) => {
+    async (targetLevel: ExplanationLevel) => {
       setLoading(true);
       setError(null);
       try {
@@ -57,7 +83,8 @@ export function ExplainThisDrawer({
             answer,
             courseTitle,
             sourceLabel,
-            teachingMode: targetMode,
+            teachingMode: levelToTeachingMode(targetLevel),
+            explanationLevel: targetLevel,
           }),
         });
         const data = (await res.json()) as {
@@ -69,7 +96,7 @@ export function ExplainThisDrawer({
             data.error ?? "Could not generate an explanation right now."
           );
         }
-        setCache((prev) => ({ ...prev, [targetMode]: data.explanation! }));
+        setCache((prev) => ({ ...prev, [targetLevel]: data.explanation! }));
       } catch (err) {
         setError(
           err instanceof Error
@@ -85,10 +112,10 @@ export function ExplainThisDrawer({
 
   useEffect(() => {
     if (!open) return;
-    if (!cache[mode]) {
-      void fetchExplanation(mode);
+    if (!cache[level]) {
+      void fetchExplanation(level);
     }
-  }, [open, mode, cache, fetchExplanation]);
+  }, [open, level, cache, fetchExplanation]);
 
   useEffect(() => {
     if (!open) return;
@@ -103,13 +130,13 @@ export function ExplainThisDrawer({
 
   if (!open) return null;
 
-  const activeExplanation = cache[mode];
+  const activeExplanation = cache[level];
   const tutorHref = courseId
     ? `/tutor?courseId=${encodeURIComponent(courseId)}&prompt=${encodeURIComponent(
-        `Explain this concept further: ${prompt.slice(0, 220)}`
+        `Help me understand this concept: ${prompt.slice(0, 220)}`
       )}`
     : `/tutor?prompt=${encodeURIComponent(
-        `Explain this concept further: ${prompt.slice(0, 220)}`
+        `Help me understand this concept: ${prompt.slice(0, 220)}`
       )}`;
 
   return (
@@ -147,28 +174,35 @@ export function ExplainThisDrawer({
           </button>
         </div>
 
-        {/* Teaching Mode Switcher */}
+        {/* 6 Explanation Levels Switcher */}
         <div className="border-b border-border bg-surface-muted/40 px-5 py-3">
           <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-            Teaching style
+            Explanation level
           </p>
-          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Explanation teaching mode">
-            {TEACHING_MODES.map((m) => {
-              const active = m.value === mode;
+          <div
+            className="flex flex-wrap gap-1.5"
+            role="radiogroup"
+            aria-label="Explanation level"
+          >
+            {EXPLANATION_LEVELS.map((lvl) => {
+              const active = lvl.value === level;
               return (
                 <button
-                  key={m.value}
+                  key={lvl.value}
                   type="button"
                   role="radio"
                   aria-checked={active}
-                  onClick={() => setMode(m.value)}
+                  onClick={() => {
+                    setLevel(lvl.value);
+                    setTestMePick(null);
+                  }}
                   className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
                     active
                       ? "border-primary bg-primary text-white"
                       : "border-border bg-surface text-ink hover:border-primary/40"
                   }`}
                 >
-                  {m.shortLabel}
+                  {lvl.shortLabel}
                 </button>
               );
             })}
@@ -204,7 +238,7 @@ export function ExplainThisDrawer({
                   <p className="mt-1 text-xs">{error}</p>
                   <button
                     type="button"
-                    onClick={() => void fetchExplanation(mode)}
+                    onClick={() => void fetchExplanation(level)}
                     className="mt-3 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700"
                   >
                     Try again
@@ -217,12 +251,70 @@ export function ExplainThisDrawer({
               <section className="rounded-xl border border-border bg-surface-muted/40 p-4">
                 <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-primary">
                   <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                  Concept
+                  {EXPLANATION_LEVELS.find((l) => l.value === level)?.label ??
+                    "Concept"}
                 </h3>
                 <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-ink">
                   {activeExplanation.concept}
                 </p>
               </section>
+
+              {/* Interactive Test-Me Self Check */}
+              {activeExplanation.check_question && (
+                <section className="rounded-xl border border-primary/35 bg-primary/5 p-4 space-y-3">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-primary">
+                    Quick Self-Check
+                  </h3>
+                  <p className="text-sm font-semibold text-ink">
+                    {activeExplanation.check_question.question}
+                  </p>
+                  <div className="space-y-1.5">
+                    {activeExplanation.check_question.options.map((opt, idx) => {
+                      const answered = testMePick !== null;
+                      const isPicked = testMePick === idx;
+                      const isRight =
+                        idx === activeExplanation.check_question!.correct_index;
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          disabled={answered}
+                          onClick={() => setTestMePick(idx)}
+                          className={`flex w-full items-start gap-2 rounded-lg border p-2.5 text-left text-xs font-medium transition ${
+                            !answered
+                              ? "border-border bg-surface hover:border-primary"
+                              : isRight
+                                ? "border-emerald-400 bg-emerald-50 text-emerald-950"
+                                : isPicked
+                                  ? "border-rose-400 bg-rose-50 text-rose-950"
+                                  : "border-border bg-surface opacity-60"
+                          }`}
+                        >
+                          <span className="font-bold">{OPTION_LETTERS[idx]}.</span>
+                          <span>{opt}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {testMePick !== null && (
+                    <p className="flex items-start gap-1.5 text-xs text-ink">
+                      {testMePick ===
+                      activeExplanation.check_question.correct_index ? (
+                        <CheckCircle2
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <XCircle
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-600"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span>{activeExplanation.check_question.explanation}</span>
+                    </p>
+                  )}
+                </section>
+              )}
 
               <section className="rounded-xl border border-border bg-surface p-4">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
@@ -235,7 +327,11 @@ export function ExplainThisDrawer({
 
               <section className="rounded-xl border border-border bg-surface p-4">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
-                  Example
+                  {level === "analogy"
+                    ? "Analogy Walkthrough"
+                    : level === "mathematical"
+                      ? "Mathematical Step-by-Step"
+                      : "Worked Example"}
                 </h3>
                 <p className="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed text-ink">
                   {activeExplanation.example}
@@ -269,7 +365,7 @@ export function ExplainThisDrawer({
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
           >
             <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
-            Ask NotePulse Tutor
+            Ask Socratic Tutor
           </Link>
           <button
             type="button"
