@@ -26,6 +26,24 @@ import {
 import { CARD_STATE_LABELS } from "@/lib/flashcards/validation";
 import { downloadFlashcardAsPng } from "@/lib/flashcards/export-image";
 import { ExplainThisDrawer } from "@/components/ui/explain-this-drawer";
+import { SourceViewerModal } from "@/components/ui/source-viewer-modal";
+
+function inferFlashcardMode(card: StudyCardItem): "RECALL" | "EXPLAIN" | "APPLY" | "COMPARE" {
+  if (card.card_mode) {
+    return card.card_mode.toUpperCase() as "RECALL" | "EXPLAIN" | "APPLY" | "COMPARE";
+  }
+  const q = card.front.toLowerCase();
+  if (/\b(compare|contrast|difference|versus|vs\.?|which.*faster|better)\b/.test(q)) {
+    return "COMPARE";
+  }
+  if (/\b(calculate|compute|find the value|solve|derive|if .* then|what happens when)\b/.test(q)) {
+    return "APPLY";
+  }
+  if (/\b(explain|why does|how does|describe how|justify)\b/.test(q)) {
+    return "EXPLAIN";
+  }
+  return "RECALL";
+}
 
 export interface StudyCardItem extends Flashcard {
   courseTitle: string;
@@ -42,6 +60,8 @@ interface StudySessionProps {
   initialQueue: StudyCardItem[];
   courses: CourseOption[];
   activeCourseId: string | null;
+  activeMode?: "all" | "10min" | "weak";
+  queueSummary?: { dueNow: number; dueToday: number; upcoming: number };
   totalCardCount: number;
   nextUpcomingDueAt: string | null;
 }
@@ -76,6 +96,8 @@ export function StudySession({
   initialQueue,
   courses,
   activeCourseId,
+  activeMode = "all",
+  queueSummary,
   totalCardCount,
   nextUpcomingDueAt,
 }: StudySessionProps) {
@@ -85,6 +107,7 @@ export function StudySession({
   const [submitting, setSubmitting] = useState<StudyRatingValue | null>(null);
   const [exportingImage, setExportingImage] = useState(false);
   const [explainOpen, setExplainOpen] = useState(false);
+  const [sourceOpen, setSourceOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastFeedback, setLastFeedback] = useState<string | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -203,7 +226,7 @@ export function StudySession({
       ) {
         return;
       }
-      if (!currentCard || submitting !== null || explainOpen) return;
+      if (!currentCard || submitting !== null || explainOpen || sourceOpen) return;
 
       if (!revealed && (e.code === "Space" || e.key === "Enter")) {
         e.preventDefault();
@@ -230,7 +253,7 @@ export function StudySession({
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [currentCard, revealed, submitting, handleRate, explainOpen]);
+  }, [currentCard, revealed, submitting, handleRate, explainOpen, sourceOpen]);
 
   const initialTotal = initialQueue.length;
   const remainingCount = queue.length;
@@ -246,10 +269,10 @@ export function StudySession({
     <div className="space-y-5">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="type-h1">Study Mode</h1>
+          <h1 className="type-h1">Smart Spaced Review</h1>
           <p className="type-body mt-1 text-[#46507a]">
-            Spaced repetition powered by FSRS. Rate each card honestly to optimise
-            long-term retention.
+            NotePulse schedules your reviews based on how well you remember each
+            concept. <span className="font-medium text-[#1259cd]">Powered by FSRS.</span>
           </p>
         </div>
 
@@ -257,6 +280,63 @@ export function StudySession({
           Manage flashcards
         </Link>
       </header>
+
+      {/* Queue Overview Strip: DUE NOW / DUE TODAY / UPCOMING + Quick Modes */}
+      {queueSummary && (
+        <section
+          aria-label="Spaced repetition queue summary"
+          className="panel flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between"
+        >
+          <div className="grid grid-cols-3 gap-3">
+            <div className="rounded-lg border border-[#e7ecf8] bg-[#f6f8fc] px-3.5 py-2.5">
+              <p className="type-badge uppercase tracking-wider text-[#1259cd]">
+                Due Now
+              </p>
+              <p className="type-h3 mt-0.5">{queueSummary.dueNow}</p>
+            </div>
+            <div className="rounded-lg border border-[#e7ecf8] bg-[#f6f8fc] px-3.5 py-2.5">
+              <p className="type-badge uppercase tracking-wider text-[#46507a]">
+                Due Today
+              </p>
+              <p className="type-h3 mt-0.5">{queueSummary.dueToday}</p>
+            </div>
+            <div className="rounded-lg border border-[#e7ecf8] bg-[#f6f8fc] px-3.5 py-2.5">
+              <p className="type-badge uppercase tracking-wider text-[#46507a]">
+                Upcoming
+              </p>
+              <p className="type-h3 mt-0.5">{queueSummary.upcoming}</p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                { id: "all", label: "Review All" },
+                { id: "10min", label: "Review 10 min" },
+                { id: "weak", label: "Review Weak Topics" },
+              ] as const
+            ).map((m) => {
+              const href = activeCourseId
+                ? `/study?courseId=${encodeURIComponent(activeCourseId)}&mode=${m.id}`
+                : `/study?mode=${m.id}`;
+              const isSelected = activeMode === m.id;
+              return (
+                <Link
+                  key={m.id}
+                  href={href}
+                  className={`type-badge inline-flex h-10 items-center rounded-[8px] px-3.5 transition ${
+                    isSelected
+                      ? "bg-[#0a6de4] text-white"
+                      : "border border-[#d8e0f5] bg-white text-[#070141] hover:bg-[#edf1fb]"
+                  }`}
+                >
+                  {m.label}
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Course filter tabs */}
       {courses.length > 0 && (
@@ -442,9 +522,23 @@ export function StudySession({
             }}
             className={`min-h-[120px] py-2 ${!revealed ? "cursor-pointer" : ""}`}
           >
-            <p className="type-badge uppercase tracking-wider text-[#1259cd]">
-              Question
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="type-badge uppercase tracking-wider text-[#1259cd]">
+                {inferFlashcardMode(currentCard)}
+              </p>
+              {currentCard.document_id && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSourceOpen(true);
+                  }}
+                  className="type-badge inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#d8e0f5] bg-white px-2.5 py-0.5 text-[#1259cd] hover:border-[#0a6de4]"
+                >
+                  View Source
+                </button>
+              )}
+            </div>
             <h2 className="type-h2 mt-2">{currentCard.front}</h2>
             <p className="type-badge mt-3 !font-normal text-[#46507a]">
               {currentCard.state === 0
@@ -519,7 +613,7 @@ export function StudySession({
 
               <div>
                 <p className="type-badge mb-3 text-center text-[#46507a]">
-                  How well did you recall this?
+                  How confident were you?
                 </p>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                   {previews.map((item) => {
@@ -672,6 +766,15 @@ export function StudySession({
               ? "Slide"
               : "Page"
           } ${currentCard.source_page}`}
+        />
+      )}
+
+      {currentCard && currentCard.document_id && (
+        <SourceViewerModal
+          open={sourceOpen}
+          onClose={() => setSourceOpen(false)}
+          documentId={currentCard.document_id}
+          pageNumber={currentCard.source_page}
         />
       )}
     </div>

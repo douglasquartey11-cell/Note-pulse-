@@ -17,6 +17,8 @@ export const DEFAULT_WEEKLY_AVAILABILITY: WeeklyAvailabilityMinutes = {
 export type StudyLevel = "university" | "high_school" | "self_learning";
 export type TeachingMode = "professor" | "beginner" | "exam" | "buddy" | "socratic";
 export type DocumentKind = "lecture" | "past_paper" | "notes";
+export type FlashcardMode = "recall" | "explain" | "apply" | "compare";
+export type CognitiveLevel = 1 | 2 | 3 | 4 | 5;
 
 export interface NotificationPreferences {
   due_cards: boolean;
@@ -47,6 +49,7 @@ export interface Course {
   title: string;
   description: string | null;
   exam_date: string | null;
+  semester?: string | null;
   color: CourseColor;
   created_at: string;
   updated_at: string;
@@ -109,6 +112,7 @@ export interface Flashcard {
   back: string;
   source_page: number;
   source_excerpt: string | null;
+  card_mode?: FlashcardMode;
   due_at: string;
   stability: number;
   difficulty: number;
@@ -158,6 +162,8 @@ export interface QuizQuestion {
   correct_index: 0 | 1 | 2 | 3;
   explanation: string;
   source_page: number;
+  cognitive_level?: CognitiveLevel;
+  concept_title?: string | null;
 }
 
 export interface QuizAttempt {
@@ -239,4 +245,56 @@ export interface DocumentSummaryRecord {
   }>;
   model_used: string;
   created_at: string;
+}
+
+export interface ConceptMasteryRecord {
+  id: string;
+  user_id: string;
+  course_id: string;
+  document_id: string | null;
+  concept_key: string;
+  concept_title: string;
+  module_label: string | null;
+  understanding_score: number;
+  recall_score: number;
+  application_score: number;
+  accuracy_score: number;
+  confidence_score: number;
+  mastery_score: number;
+  mistake_count: number;
+  difficulty_level: CognitiveLevel;
+  review_interval_days: number;
+  last_reviewed_at: string | null;
+  next_review_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MistakeLogRecord {
+  id: string;
+  user_id: string;
+  course_id: string;
+  document_id: string | null;
+  concept_title: string;
+  question: string;
+  user_answer: string;
+  correct_answer: string;
+  misconception: string | null;
+  memory_hook: string | null;
+  retry_passed: boolean;
+  source_page: number | null;
+  created_at: string;
+}
+
+export interface StudySessionRecord {
+  id: string;
+  user_id: string;
+  course_id: string | null;
+  target_minutes: number;
+  duration_seconds: number;
+  accuracy_pct: number | null;
+  concepts_improved: number;
+  needs_review_count: number;
+  missions: Array<{ id: string; label: string; completed: boolean }>;
+  completed_at: string;
 }

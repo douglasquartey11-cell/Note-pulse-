@@ -60,8 +60,8 @@ export default async function TutorPage({ searchParams }: TutorPageProps) {
             .order("updated_at", { ascending: false })
             .limit(15),
           supabase
-            .from("daily_generation_usage")
-            .select("count")
+            .from("daily_usage")
+            .select("generation_count")
             .eq("user_id", user.id)
             .eq("usage_date", todayUtc)
             .maybeSingle(),
@@ -101,7 +101,7 @@ export default async function TutorPage({ searchParams }: TutorPageProps) {
         }
       }
 
-      usedToday = quotaRes.data?.count ?? 0;
+      usedToday = quotaRes.data?.generation_count ?? 0;
     }
   }
 

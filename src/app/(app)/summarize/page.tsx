@@ -84,8 +84,8 @@ export default async function SummarizePage({
             .order("created_at", { ascending: false })
             .limit(30),
           supabase
-            .from("daily_generation_usage")
-            .select("count")
+            .from("daily_usage")
+            .select("generation_count")
             .eq("user_id", user.id)
             .eq("usage_date", todayUtc)
             .maybeSingle(),
@@ -134,7 +134,7 @@ export default async function SummarizePage({
           (artifactsRes.data as StudyArtifactRecord[] | null) ?? [];
       }
 
-      usedToday = quotaRes.data?.count ?? 0;
+      usedToday = quotaRes.data?.generation_count ?? 0;
     }
   }
 

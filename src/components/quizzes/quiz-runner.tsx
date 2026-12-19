@@ -17,10 +17,13 @@ import {
 } from "lucide-react";
 import type { QuizAttempt, QuizQuestion } from "@/types/database";
 import { ExplainThisDrawer } from "@/components/ui/explain-this-drawer";
+import { WrongAnswerCoach } from "@/components/quizzes/wrong-answer-coach";
+import { SourceViewerModal } from "@/components/ui/source-viewer-modal";
 
 interface QuizRunnerProps {
   quizId: string;
   courseId?: string;
+  documentId?: string | null;
   title: string;
   courseTitle: string;
   documentName: string | null;
@@ -33,6 +36,7 @@ const OPTION_LETTERS = ["A", "B", "C", "D"] as const;
 export function QuizRunner({
   quizId,
   courseId,
+  documentId,
   title,
   courseTitle,
   documentName,
@@ -46,6 +50,7 @@ export function QuizRunner({
   const [error, setError] = useState<string | null>(null);
   const [attempts, setAttempts] = useState<QuizAttempt[]>(initialAttempts);
   const [explainOpen, setExplainOpen] = useState(false);
+  const [sourceOpen, setSourceOpen] = useState(false);
   const [submittedResult, setSubmittedResult] = useState<{
     score: number;
     totalQuestions: number;
@@ -354,11 +359,22 @@ export function QuizRunner({
                         )}
                       </p>
 
-                      <span className="type-badge inline-flex items-center gap-1.5 rounded-full bg-[#0a6de4] px-3 py-1 text-white">
-                        <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-                        {unitLabel} {currentQuestion.source_page}
-                        {documentName ? ` · ${documentName}` : ""}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="type-badge inline-flex items-center gap-1.5 rounded-full bg-[#0a6de4] px-3 py-1 text-white">
+                          <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                          {unitLabel} {currentQuestion.source_page}
+                          {documentName ? ` · ${documentName}` : ""}
+                        </span>
+                        {documentId && (
+                          <button
+                            type="button"
+                            onClick={() => setSourceOpen(true)}
+                            className="type-badge inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border border-[#0a6de4]/40 bg-white px-2.5 text-[#1259cd] hover:bg-[#edf1fb]"
+                          >
+                            View Source
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     <p className="type-body mt-2.5 text-[#070141]">
@@ -367,6 +383,21 @@ export function QuizRunner({
                       </strong>{" "}
                       {currentQuestion.explanation}
                     </p>
+
+                    {!isCorrectPick && selectedIdx !== undefined && (
+                      <WrongAnswerCoach
+                        courseId={courseId}
+                        documentId={documentId}
+                        courseTitle={courseTitle}
+                        question={currentQuestion.question}
+                        studentAnswer={currentQuestion.options[selectedIdx] ?? ""}
+                        correctAnswer={
+                          currentQuestion.options[currentQuestion.correct_index] ?? ""
+                        }
+                        referenceExplanation={currentQuestion.explanation}
+                        sourcePage={currentQuestion.source_page}
+                      />
+                    )}
 
                     <div className="mt-3 flex flex-wrap items-center gap-2 pt-1">
                       <button
@@ -639,6 +670,15 @@ export function QuizRunner({
           courseId={courseId}
           courseTitle={courseTitle}
           sourceLabel={`${documentName ?? courseTitle} — ${unitLabel} ${currentQuestion.source_page}`}
+        />
+      )}
+
+      {currentQuestion && documentId && (
+        <SourceViewerModal
+          open={sourceOpen}
+          onClose={() => setSourceOpen(false)}
+          documentId={documentId}
+          pageNumber={currentQuestion.source_page}
         />
       )}
     </div>

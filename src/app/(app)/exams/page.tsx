@@ -84,8 +84,8 @@ export default async function ExamsPage({ searchParams }: ExamsPageProps) {
           .order("created_at", { ascending: false })
           .limit(20),
         supabase
-          .from("daily_generation_usage")
-          .select("count")
+          .from("daily_usage")
+          .select("generation_count")
           .eq("user_id", user.id)
           .eq("usage_date", todayUtc)
           .maybeSingle(),
@@ -125,7 +125,7 @@ export default async function ExamsPage({ searchParams }: ExamsPageProps) {
         pastPaperAnalyses = analysesRes.data as StudyArtifactRecord[];
       }
 
-      usedToday = quotaRes.data?.count ?? 0;
+      usedToday = quotaRes.data?.generation_count ?? 0;
       const dailyStudyMinutes =
         !profileRes.error &&
         profileRes.data &&

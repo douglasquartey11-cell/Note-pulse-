@@ -9,6 +9,7 @@ import {
   BookText,
   CalendarClock,
   ClipboardCheck,
+  Compass,
   Fingerprint,
   FolderKanban,
   GraduationCap,
@@ -34,16 +35,17 @@ interface AppShellProps {
 }
 
 const NAV_ITEMS = [
-  { href: "/dashboard", label: "Today", icon: Sun },
-  { href: "/courses", label: "Courses", icon: FolderKanban },
+  { href: "/dashboard", label: "Dashboard", icon: Sun },
+  { href: "/courses", label: "My Courses", icon: FolderKanban },
+  { href: "/learn", label: "Learn Topic", icon: Compass },
   { href: "/study", label: "Study", icon: BookOpen },
   { href: "/flashcards", label: "Flashcards", icon: Layers },
   { href: "/quizzes", label: "Quizzes", icon: ClipboardCheck },
+  { href: "/tutor", label: "Tutor", icon: MessageSquareText },
   { href: "/exams", label: "Exam Mode", icon: GraduationCap },
-  { href: "/tutor", label: "Ask Tutor", icon: MessageSquareText },
   { href: "/summarize", label: "Study Studio", icon: BookText },
   { href: "/schedule", label: "Schedule", icon: CalendarClock },
-  { href: "/progress", label: "My Progress", icon: BarChart3 },
+  { href: "/progress", label: "Progress", icon: BarChart3 },
   { href: "/security", label: "Passkeys", icon: Fingerprint },
 ] as const;
 
@@ -55,6 +57,7 @@ const MOBILE_PRIMARY_TABS = [
 ] as const;
 
 const MOBILE_MORE_LINKS = [
+  { href: "/learn", label: "Learn This Topic", icon: Compass },
   { href: "/tutor", label: "Ask NotePulse Tutor", icon: MessageSquareText },
   { href: "/quizzes", label: "Quizzes", icon: ClipboardCheck },
   { href: "/exams", label: "Exam Mode & Mock Exams", icon: GraduationCap },

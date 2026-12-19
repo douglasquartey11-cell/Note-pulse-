@@ -10,7 +10,7 @@ import {
 } from "@/components/study/study-session";
 
 export const metadata: Metadata = {
-  title: "Study Mode",
+  title: "Smart Spaced Review",
 };
 
 const uuidSchema = z.string().uuid();
@@ -18,17 +18,26 @@ const uuidSchema = z.string().uuid();
 export default async function StudyPage({
   searchParams,
 }: {
-  searchParams: Promise<{ courseId?: string }>;
+  searchParams: Promise<{ courseId?: string; mode?: string }>;
 }) {
   const params = await searchParams;
   const activeCourseId =
     params.courseId && uuidSchema.safeParse(params.courseId).success
       ? params.courseId
       : null;
+  const activeMode: "all" | "10min" | "weak" =
+    params.mode === "10min"
+      ? "10min"
+      : params.mode === "weak"
+        ? "weak"
+        : "all";
 
   let courses: Array<{ id: string; title: string; dueCount: number }> = [];
   let queue: StudyCardItem[] = [];
   let totalCardCount = 0;
+  let dueNowCount = 0;
+  let dueTodayCount = 0;
+  let upcomingCount = 0;
   let nextUpcomingDueAt: string | null = null;
 
   if (isSupabaseConfigured()) {
@@ -38,40 +47,63 @@ export default async function StudyPage({
     } = await supabase.auth.getUser();
 
     if (user) {
-      const nowIso = new Date().toISOString();
+      const now = new Date();
+      const nowIso = now.toISOString();
+      const endOfTodayIso = new Date(
+        Date.UTC(
+          now.getUTCFullYear(),
+          now.getUTCMonth(),
+          now.getUTCDate(),
+          23,
+          59,
+          59,
+          999
+        )
+      ).toISOString();
 
-      const [coursesRes, docsRes, dueRes, totalCountRes, nextDueRes] =
-        await Promise.all([
-          supabase
-            .from("courses")
-            .select("id, title")
-            .eq("user_id", user.id)
-            .order("title", { ascending: true }),
-          supabase
-            .from("documents")
-            .select("id, file_name")
-            .eq("user_id", user.id),
-          supabase
+      const [
+        coursesRes,
+        docsRes,
+        dueRes,
+        dueTodayRes,
+        totalCountRes,
+        nextDueRes,
+      ] = await Promise.all([
+        supabase
+          .from("courses")
+          .select("id, title")
+          .eq("user_id", user.id)
+          .order("title", { ascending: true }),
+        supabase
+          .from("documents")
+          .select("id, file_name")
+          .eq("user_id", user.id),
+        supabase
+          .from("flashcards")
+          .select("*")
+          .eq("user_id", user.id)
+          .lte("due_at", nowIso),
+        supabase
+          .from("flashcards")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", user.id)
+          .lte("due_at", endOfTodayIso),
+        supabase
+          .from("flashcards")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", user.id),
+        (() => {
+          let q = supabase
             .from("flashcards")
-            .select("*")
+            .select("due_at")
             .eq("user_id", user.id)
-            .lte("due_at", nowIso),
-          supabase
-            .from("flashcards")
-            .select("id", { count: "exact", head: true })
-            .eq("user_id", user.id),
-          (() => {
-            let q = supabase
-              .from("flashcards")
-              .select("due_at")
-              .eq("user_id", user.id)
-              .gt("due_at", nowIso)
-              .order("due_at", { ascending: true })
-              .limit(1);
-            if (activeCourseId) q = q.eq("course_id", activeCourseId);
-            return q.maybeSingle();
-          })(),
-        ]);
+            .gt("due_at", nowIso)
+            .order("due_at", { ascending: true })
+            .limit(1);
+          if (activeCourseId) q = q.eq("course_id", activeCourseId);
+          return q.maybeSingle();
+        })(),
+      ]);
 
       const rawCourses =
         (coursesRes.data as Array<{ id: string; title: string }> | null) ?? [];
@@ -102,7 +134,20 @@ export default async function StudyPage({
         ? allDueCards.filter((c) => c.course_id === activeCourseId)
         : allDueCards;
 
-      queue = sortStudyQueue(filteredDue).map((card) => ({
+      // Apply Smart Review modes: Weak focuses on lapsed/hard/new cards; 10min caps at 15 cards
+      let sorted = sortStudyQueue(filteredDue);
+      if (activeMode === "weak") {
+        const weakOnly = sorted.filter(
+          (c) => c.lapses > 0 || c.state === 3 || c.difficulty >= 6 || c.state === 1
+        );
+        if (weakOnly.length > 0) {
+          sorted = weakOnly;
+        }
+      } else if (activeMode === "10min") {
+        sorted = sorted.slice(0, 15);
+      }
+
+      queue = sorted.map((card) => ({
         ...card,
         courseTitle: courseMap.get(card.course_id) ?? "Course",
         documentName: card.document_id
@@ -111,6 +156,9 @@ export default async function StudyPage({
       }));
 
       totalCardCount = totalCountRes.count ?? 0;
+      dueNowCount = allDueCards.length;
+      dueTodayCount = dueTodayRes.count ?? dueNowCount;
+      upcomingCount = Math.max(0, totalCardCount - dueTodayCount);
       nextUpcomingDueAt = nextDueRes.data?.due_at ?? null;
     }
   }
@@ -120,6 +168,12 @@ export default async function StudyPage({
       initialQueue={queue}
       courses={courses}
       activeCourseId={activeCourseId}
+      activeMode={activeMode}
+      queueSummary={{
+        dueNow: dueNowCount,
+        dueToday: dueTodayCount,
+        upcoming: upcomingCount,
+      }}
       totalCardCount={totalCardCount}
       nextUpcomingDueAt={nextUpcomingDueAt}
     />
